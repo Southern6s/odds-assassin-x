@@ -181,6 +181,9 @@ def collect_shadow_snapshots(
             "elapsed_seconds": round(elapsed, 1),
             "paper_only": True, "live_trading": False,
         }), flush=True)
+        if not active:
+            print("shadow_capture_stopped reason=no_active_liquid_markets", flush=True)
+            break
         remaining = deadline - clock()
         if remaining <= 0:
             break

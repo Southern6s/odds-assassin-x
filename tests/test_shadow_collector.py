@@ -59,6 +59,38 @@ class ShadowCollectorTests(unittest.TestCase):
                     clock=clock,
                 )
 
+    def test_retires_persistently_empty_market_and_promotes_reserve(self):
+        client = Mock()
+        client.iter_markets.return_value = [
+            {"ticker": "KX1"}, {"ticker": "KX2"}, {"ticker": "KX3"}
+        ]
+        visible = {
+            "orderbook_fp": {
+                "yes_dollars": [["0.42", 5]],
+                "no_dollars": [["0.51", 7]],
+            }
+        }
+        empty = {"orderbook_fp": {"yes_dollars": [], "no_dollars": []}}
+        # Three screening calls, then two empty captures for KX1, then KX2.
+        client.get_market_orderbook.side_effect = [
+            visible, visible, visible, empty, empty, visible
+        ]
+        clock_values = iter([0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0])
+        def clock():
+            return next(clock_values)
+        captured = datetime(2026, 11, 28, 6, 0, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "shadow.jsonl"
+            report = collect_shadow_snapshots(
+                client, path, max_markets=1, duration_seconds=3,
+                interval_seconds=5, sleeper=lambda _: None, clock=clock,
+                wall_clock=lambda: captured,
+            )
+            rows = [json.loads(line) for line in path.read_text().splitlines()]
+        self.assertEqual(report["empty_book_polls"], 2)
+        self.assertEqual(report["final_active_tickers"], ["KX2"])
+        self.assertEqual([row["ticker"] for row in rows], ["KX2"])
+
     def test_validates_resource_bounds(self):
         with self.assertRaises(ValueError):
             collect_shadow_snapshots(Mock(), "unused", max_markets=101)

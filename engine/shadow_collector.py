@@ -100,17 +100,21 @@ def collect_shadow_snapshots(
             "increase max_market_pages or retry later"
         )
     selected = [market for market, _ in selected_pairs]
+    reserve = [market for market, _ in screened[max_markets:]]
+    active = list(selected)
+    empty_streak: dict[str, int] = {}
+    empty_book_polls = 0
+    request_failures = 0
 
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
     started = clock()
     deadline = started + duration_seconds
     polls = written = 0
-    failures = screening_failures + empty_books
     tickers_with_books: set[str] = set()
 
     while True:
-        for market in selected:
+        for market in list(active):
             ticker = market["ticker"]
             try:
                 payload = client.get_market_orderbook(ticker)
@@ -119,8 +123,22 @@ def collect_shadow_snapshots(
                     raise ValueError("wall_clock must return a timezone-aware datetime")
                 book = normalize_orderbook(payload, ticker, captured)
                 if not book["has_visible_liquidity"]:
-                    failures += 1
+                    empty_book_polls += 1
+                    empty_streak[ticker] = empty_streak.get(ticker, 0) + 1
+                    # Retire a persistently empty market instead of spending
+                    # every subsequent poll on it; promote the next screened
+                    # liquid candidate when one is available.
+                    if empty_streak[ticker] >= 2:
+                        active.remove(market)
+                        if reserve:
+                            promoted = reserve.pop(0)
+                            active.append(promoted)
+                            print(
+                                f"shadow_market_replaced retired={ticker} promoted={promoted['ticker']}",
+                                flush=True,
+                            )
                     continue
+                empty_streak[ticker] = 0
                 timestamp = captured.astimezone(timezone.utc).isoformat()
                 record = {
                     "schema_version": 1,
@@ -150,16 +168,22 @@ def collect_shadow_snapshots(
                 written += 1
                 tickers_with_books.add(ticker)
             except (TypeError, ValueError, RuntimeError, OSError) as exc:
-                failures += 1
+                request_failures += 1
                 print(f"shadow_capture_failed ticker={ticker} error={exc}", flush=True)
 
         polls += 1
         elapsed = clock() - started
+        failures = screening_failures + empty_books + empty_book_polls + request_failures
         print(json.dumps({
-            "poll": polls, "markets": len(selected), "records_written": written,
-            "failures": failures, "elapsed_seconds": round(elapsed, 1),
+            "poll": polls, "markets": len(active), "records_written": written,
+            "failures": failures, "empty_book_polls": empty_book_polls,
+            "request_failures": request_failures,
+            "elapsed_seconds": round(elapsed, 1),
             "paper_only": True, "live_trading": False,
         }), flush=True)
+        if not active:
+            print("shadow_capture_stopped reason=no_active_liquid_markets", flush=True)
+            break
         remaining = deadline - clock()
         if remaining <= 0:
             break
@@ -173,8 +197,12 @@ def collect_shadow_snapshots(
         "markets_with_books": len(tickers_with_books),
         "polls": polls,
         "records_written": written,
-        "failures": failures,
+        "failures": screening_failures + empty_books + empty_book_polls + request_failures,
+        "screening_empty_books": empty_books,
+        "empty_book_polls": empty_book_polls,
+        "request_failures": request_failures,
         "selected_tickers": [market["ticker"] for market in selected],
+        "final_active_tickers": [market["ticker"] for market in active],
         "forecast_status": "not_generated_live_inference_not_wired",
         "output": str(output),
         "paper_only": True,

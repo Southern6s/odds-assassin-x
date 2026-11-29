@@ -40,6 +40,10 @@ class ModelCompetitionTests(unittest.TestCase):
         self.assertEqual(report["market_midpoint_baseline"]["observations"],
                          report["market_quote_matched_observations"])
         self.assertEqual(report["promotion_status"], "not_promoted_research_only")
+        self.assertEqual(report["minimum_category_observations"], 100)
+        self.assertEqual({item["status"] for item in report["category_leaderboard"]}, {"OPT_OUT"})
+        self.assertEqual({item["status_reason"] for item in report["category_leaderboard"]}, {"insufficient_out_of_sample_observations"})
+        self.assertEqual(report["unclassified_category_status"], "OPT_OUT")
         self.assertTrue(report["paper_only"])
         self.assertFalse(report["live_trading"])
         self.assertFalse(report["execution_simulated"])

@@ -145,8 +145,11 @@ def evaluate_model_competition(
             continue
         categories.setdefault(category.strip(), []).append(key)
     category_leaderboard = []
+    category_opt_outs: dict[str, str] = {}
+    minimum_category_observations = 100
     for category, category_keys in sorted(categories.items()):
         if len(category_keys) < 20:
+            category_opt_outs[category] = "insufficient_observations"
             continue
         category_labels = [int(prediction_maps["combined"][key]["outcome_yes"]) for key in category_keys]
         category_models = {}
@@ -168,15 +171,27 @@ def evaluate_model_competition(
                 metrics["brier"] < category_market["brier"]
                 if category_market["brier"] is not None else False
             )
+        best_candidate = min(
+            category_models,
+            key=lambda name: category_models[name]["brier"],
+        )
+        best_skill = category_models[best_candidate]["brier_skill_vs_market"]
+        if len(category_keys) < minimum_category_observations:
+            status, reason = "OPT_OUT", "insufficient_out_of_sample_observations"
+        elif best_skill is None or best_skill <= 0:
+            status, reason = "OPT_OUT", "no_candidate_beats_market_brier"
+        else:
+            status, reason = "PAPER_RESEARCH_ELIGIBLE", "candidate_beats_market_brier"
+        category_opt_outs[category] = reason if status == "OPT_OUT" else ""
         category_leaderboard.append({
             "category": category,
             "observations": len(category_keys),
             "models": category_models,
             "market_midpoint_baseline": category_market,
-            "best_candidate": min(
-                category_models,
-                key=lambda name: category_models[name]["brier"],
-            ),
+            "best_candidate": best_candidate,
+            "brier_skill_vs_market": best_skill,
+            "status": status,
+            "status_reason": reason,
         })
 
     return {
@@ -185,8 +200,10 @@ def evaluate_model_competition(
         "common_out_of_sample_observations": len(ordered_keys),
         "market_quote_matched_observations": len(quote_keys),
         "category_leaderboard": category_leaderboard,
+        "category_opt_outs": category_opt_outs,
         "category_observations_without_metadata": missing_category,
-        "minimum_category_observations": 20,
+        "unclassified_category_status": "OPT_OUT",
+        "minimum_category_observations": minimum_category_observations,
         "candidate_models": list(reports),
         "promotion_status": "not_promoted_research_only",
         "promotion_rule": (

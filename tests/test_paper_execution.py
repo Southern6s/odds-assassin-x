@@ -48,6 +48,56 @@ class PaperExecutionTests(unittest.TestCase):
         self.assertEqual(report["entry_count"], 0)
         self.assertEqual(report["blocked_signal_counts"]["category_eligibility_missing"], 1)
 
+    def test_competition_report_attaches_category_eligibility(self):
+        from engine.paper_execution import apply_category_eligibility
+
+        report = {
+            "category_leaderboard": [
+                {"category": "Sports", "status": "PAPER_RESEARCH_ELIGIBLE",
+                 "status_reason": "candidate_beats_market_brier"},
+                {"category": "Politics", "status": "OPT_OUT",
+                 "status_reason": "no_candidate_beats_market_brier"},
+            ],
+            "category_opt_outs": {
+                "Sports": "", "Politics": "no_candidate_beats_market_brier",
+                "Weather": "insufficient_observations",
+            },
+        }
+        rows = [
+            {"market_ticker": "S1", "category": "Sports",
+             "category_status": "OPT_OUT"},
+            {"market_ticker": "P1", "category": "Politics"},
+            {"market_ticker": "W1", "category": "Weather"},
+            {"market_ticker": "U1"},
+        ]
+        enriched = apply_category_eligibility(rows, report)
+        self.assertEqual(enriched[0]["category_status"], "PAPER_RESEARCH_ELIGIBLE")
+        self.assertEqual(enriched[1]["category_status"], "OPT_OUT")
+        self.assertEqual(enriched[2]["category_status"], "OPT_OUT")
+        self.assertEqual(enriched[3]["category_status"], "OPT_OUT")
+        self.assertEqual(rows[0]["category_status"], "OPT_OUT")
+
+    def test_execution_uses_competition_report_as_authority(self):
+        data = row("M1", 0, 0.90, 0.45, 0.50, 10, 10)
+        data["category"] = "Sports"
+        report = {
+            "category_leaderboard": [
+                {"category": "Sports", "status": "OPT_OUT",
+                 "status_reason": "no_candidate_beats_market_brier"}
+            ],
+            "category_opt_outs": {"Sports": "no_candidate_beats_market_brier"},
+        }
+        result = simulate_paper_execution([data], category_report=report)
+        self.assertEqual(result["entry_count"], 0)
+        self.assertEqual(result["blocked_signal_counts"]["category_opted_out"], 1)
+
+    def test_execution_rejects_unclassified_category_from_report(self):
+        data = row("M1", 0, 0.90, 0.45, 0.50, 10, 10)
+        report = {"category_leaderboard": [], "category_opt_outs": {}}
+        result = simulate_paper_execution([data], category_report=report)
+        self.assertEqual(result["entry_count"], 0)
+        self.assertEqual(result["blocked_signal_counts"]["category_opted_out"], 1)
+
     def test_missing_depth_never_assumes_a_fill(self):
         data = row("M1", 0, 0.90, 0.45, 0.50, 0, 0)
         report = simulate_paper_execution([data])

@@ -178,6 +178,18 @@ def simulate_paper_execution(
                 block(decision.reason)
             continue
 
+        # Fail closed: only categories explicitly cleared by the latest
+        # out-of-sample competition report may open new paper positions.
+        # Existing positions above this gate can still be managed and exited.
+        category_status = row.get("category_status")
+        if category_status != "PAPER_RESEARCH_ELIGIBLE":
+            block(
+                "category_opted_out"
+                if category_status == "OPT_OUT"
+                else "category_eligibility_missing"
+            )
+            continue
+
         if daily_realized.get(trading_day, 0.0) <= -config.daily_loss_limit:
             block("daily_loss_limit_reached")
             continue

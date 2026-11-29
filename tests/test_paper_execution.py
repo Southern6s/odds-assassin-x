@@ -13,6 +13,7 @@ def row(ticker, time, p, bid, ask, bid_size, ask_size, *, age=10):
         "market_yes_bid_size": bid_size,
         "market_yes_ask_size": ask_size,
         "quote_age_seconds": age,
+        "category_status": "PAPER_RESEARCH_ELIGIBLE",
     }
 
 
@@ -32,6 +33,20 @@ class PaperExecutionTests(unittest.TestCase):
         self.assertAlmostEqual(report["realized_net_pnl"], 0.70)
         self.assertEqual(report["trades"][1]["action"], "PARTIAL_EXIT")
         self.assertEqual(report["trades"][1]["contracts"], 2)
+
+    def test_opted_out_category_cannot_open_a_position(self):
+        data = row("M1", 0, 0.90, 0.45, 0.50, 10, 10)
+        data["category_status"] = "OPT_OUT"
+        report = simulate_paper_execution([data])
+        self.assertEqual(report["entry_count"], 0)
+        self.assertEqual(report["blocked_signal_counts"]["category_opted_out"], 1)
+
+    def test_missing_category_eligibility_fails_closed(self):
+        data = row("M1", 0, 0.90, 0.45, 0.50, 10, 10)
+        del data["category_status"]
+        report = simulate_paper_execution([data])
+        self.assertEqual(report["entry_count"], 0)
+        self.assertEqual(report["blocked_signal_counts"]["category_eligibility_missing"], 1)
 
     def test_missing_depth_never_assumes_a_fill(self):
         data = row("M1", 0, 0.90, 0.45, 0.50, 0, 0)

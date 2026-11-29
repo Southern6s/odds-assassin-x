@@ -37,7 +37,7 @@ class ShadowInferenceTests(unittest.TestCase):
         )[0]
         self.assertEqual(result["forecast_status"], "forecast_generated_paper_only")
         self.assertGreater(result["model_probability_yes"], 0.5)
-        self.assertEqual(result["market_yes_mid"], 0.46)
+        self.assertAlmostEqual(result["market_yes_mid"], 0.46, places=12)
         self.assertTrue(result["paper_only"])
         self.assertFalse(result["live_trading"])
 

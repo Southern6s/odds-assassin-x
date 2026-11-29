@@ -72,10 +72,64 @@ def _quote(row: Mapping[str, Any], side: str, book_side: str) -> tuple[float | N
         row, f"market_{side}_{book_side}_size")
 
 
+
+def apply_category_eligibility(
+    prediction_rows: Iterable[Mapping[str, Any]],
+    competition_report: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Attach authoritative category gates from a model-competition report.
+
+    Categories omitted from the leaderboard, categories with insufficient
+    samples, and unclassified rows all fail closed to OPT_OUT. Existing
+    row-level category_status values are never trusted when a report is given.
+    """
+    if not isinstance(competition_report, Mapping):
+        raise ValueError("competition_report must be a mapping")
+    leaderboard = competition_report.get("category_leaderboard")
+    opt_outs = competition_report.get("category_opt_outs")
+    if not isinstance(leaderboard, list) or not isinstance(opt_outs, Mapping):
+        raise ValueError("competition_report is missing category eligibility data")
+
+    statuses: dict[str, tuple[str, str]] = {
+        str(category).strip(): ("OPT_OUT", str(reason))
+        for category, reason in opt_outs.items()
+        if isinstance(category, str) and category.strip()
+    }
+    for item in leaderboard:
+        if not isinstance(item, Mapping):
+            raise ValueError("category_leaderboard entries must be mappings")
+        category = item.get("category")
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError("each category leaderboard entry requires a category")
+        status = item.get("status")
+        if status not in ("OPT_OUT", "PAPER_RESEARCH_ELIGIBLE"):
+            status = "OPT_OUT"
+        statuses[category.strip()] = (
+            status, str(item.get("status_reason") or "invalid_or_missing_status")
+        )
+
+    enriched: list[dict[str, Any]] = []
+    for row in prediction_rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("prediction rows must be mappings")
+        result = dict(row)
+        category = row.get("category")
+        if not isinstance(category, str) or not category.strip():
+            status, reason = "OPT_OUT", "unclassified_or_missing_category"
+        else:
+            status, reason = statuses.get(
+                category.strip(), ("OPT_OUT", "category_absent_from_competition_report")
+            )
+        result["category_status"] = status
+        result["category_status_reason"] = reason
+        enriched.append(result)
+    return enriched
+
 def simulate_paper_execution(
     prediction_rows: Iterable[Mapping[str, Any]],
     *,
     config: PaperExecutionConfig = PaperExecutionConfig(),
+    category_report: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Replay predictions chronologically with hard risk caps and depth limits.
 
@@ -98,6 +152,8 @@ def simulate_paper_execution(
         raise ValueError("max_contracts must be a positive integer")
 
     rows = list(prediction_rows)
+    if category_report is not None:
+        rows = apply_category_eligibility(rows, category_report)
     if not rows:
         raise ValueError("at least one prediction row is required")
     normalized = []

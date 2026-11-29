@@ -18,6 +18,10 @@ on:
         required: true
         type: string
         default: "45983704283"
+      competition_run_id:
+        description: "Successful five-model competition run ID for this same panel build"
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -54,11 +58,20 @@ jobs:
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
           run-id: ${{ inputs.depth_run_id }}
-      - name: Verify panel and depth files
+      - name: Download five-model category eligibility report
+        uses: actions/download-artifact@v4
+        with:
+          name: kalshi-five-model-competition-${{ inputs.panel_build_run_id }}
+          path: competition-artifact
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.competition_run_id }}
+      - name: Verify panel, depth, and competition files
         run: |
           set -euo pipefail
           test -s panel-artifact/research_panel.jsonl
           test -s depth-artifact/orderbook_snapshots.jsonl
+          test -s competition-artifact/five-model-competition.json
       - name: Run leakage-safe walk-forward evaluation
         run: |
           set -euo pipefail
@@ -70,6 +83,13 @@ jobs:
           from engine.paper_execution import simulate_paper_execution
 
           report = json.loads(Path("walk-forward-report.json").read_text())
+          competition_report = json.loads(
+              Path("competition-artifact/five-model-competition.json").read_text()
+          )
+          if not competition_report.get("paper_only") or competition_report.get("live_trading") is not False:
+              raise SystemExit("Competition report failed paper-only safety validation")
+          if not isinstance(competition_report.get("category_leaderboard"), list):
+              raise SystemExit("Competition report is missing category eligibility data")
           with Path("depth-artifact/orderbook_snapshots.jsonl").open() as handle:
               depth_rows = [json.loads(line) for line in handle if line.strip()]
           report["prediction_rows"] = attach_depth_snapshots(
@@ -82,7 +102,9 @@ jobs:
               row["depth_snapshot_matched"] for row in report["prediction_rows"]
           )
           if matched_depth:
-              execution = simulate_paper_execution(report["prediction_rows"])
+              execution = simulate_paper_execution(
+                  report["prediction_rows"], category_report=competition_report
+              )
               execution_simulated = True
               execution_status = "simulated_with_matched_depth"
           else:
@@ -140,6 +162,8 @@ jobs:
               "depth_matched_predictions": matched_depth,
               "depth_unmatched_predictions": len(report["prediction_rows"]) - matched_depth,
               "depth_max_age_seconds": 300,
+              "category_eligibility_source": "five-model-competition-report",
+              "category_eligibility_categories": len(competition_report["category_leaderboard"]),
               "paper_only": True,
               "live_trading": False,
               "execution_simulated": execution_simulated,

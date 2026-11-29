@@ -4,15 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       panel_build_run_id:
-        description: "Successful Build Kalshi chronological research panel run ID"
+        description: "Successful Build Kalshi chronological research panel run ID (open that run and copy its ID)"
         required: true
         type: string
-        default: "45998969911"
-      source_run_id:
-        description: "Original collection run ID used in the panel artifact name"
-        required: true
-        type: string
-        default: "45993599668"
 
 permissions:
   actions: read
@@ -37,14 +31,21 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Download completed research panel
-        uses: actions/download-artifact@v4
-        with:
-          name: kalshi-research-panel-${{ inputs.source_run_id }}
-          path: panel-artifact
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.panel_build_run_id }}
+      - name: Find and download the panel artifact from the selected build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PANEL_BUILD_RUN_ID: ${{ inputs.panel_build_run_id }}
+        run: |
+          set -euo pipefail
+          artifacts="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${PANEL_BUILD_RUN_ID}/artifacts?per_page=100")"
+          artifact_name="$(jq -r '[.artifacts[] | select(.expired == false) | select(.name | startswith("kalshi-research-panel-"))] | .[0].name // empty' <<< "$artifacts")"
+          if [[ -z "$artifact_name" ]]; then
+            echo "No unexpired kalshi-research-panel artifact found in build run ${PANEL_BUILD_RUN_ID}" >&2
+            exit 1
+          fi
+          echo "Downloading artifact: $artifact_name"
+          gh run download "$PANEL_BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$artifact_name" --dir panel-artifact
+          test -s panel-artifact/research_panel.jsonl
       - name: Verify panel and run five candidates on identical walk-forward observations
         run: |
           set -euo pipefail

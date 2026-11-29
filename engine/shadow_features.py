@@ -29,6 +29,7 @@ def attach_point_in_time_trade_features(
     *,
     bucket_seconds: int = 3600,
     max_feature_age_seconds: int = 86400,
+    market_to_event: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Attach the latest fully completed event bucket to each shadow record.
 
@@ -45,13 +46,13 @@ def attach_point_in_time_trade_features(
 
     records = [dict(item) for item in shadow_records]
     trades = list(trade_snapshots)
-    market_to_event: dict[str, str] = {}
+    resolved_market_events: dict[str, str] = dict(market_to_event or {})
     for record in records:
         market = record.get("market")
         ticker = market.get("ticker") if isinstance(market, Mapping) else None
         event = market.get("event_ticker") if isinstance(market, Mapping) else None
         if isinstance(ticker, str) and ticker and isinstance(event, str) and event:
-            market_to_event[ticker] = event
+            resolved_market_events.setdefault(ticker, event)
 
     results: list[dict[str, Any]] = []
     for record in records:
@@ -61,12 +62,12 @@ def attach_point_in_time_trade_features(
         event = market.get("event_ticker") if isinstance(market, Mapping) else None
         record["feature_status"] = "opt_out_missing_completed_trade_bucket"
         record["feature_bucket_end"] = None
-        if not isinstance(ticker, str) or not isinstance(event, str) or event not in market_to_event.values():
+        if not isinstance(ticker, str) or not isinstance(event, str) or event not in resolved_market_events.values():
             results.append(record)
             continue
 
         event_rows = build_event_trade_features(
-            trades, market_to_event, as_of=captured, bucket_seconds=bucket_seconds
+            trades, resolved_market_events, as_of=captured, bucket_seconds=bucket_seconds
         )
         eligible = []
         for row in event_rows:

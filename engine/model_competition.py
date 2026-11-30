@@ -13,6 +13,7 @@ from typing import Any, Iterable, Mapping
 from .probability import brier_score, log_loss
 from .bayesian_model import evaluate_bayesian_walk_forward
 from .boosted_stumps import evaluate_boosted_stumps_walk_forward
+from .gaussian_nb import evaluate_gaussian_nb_walk_forward
 from .walk_forward import evaluate_walk_forward
 
 
@@ -44,6 +45,7 @@ def evaluate_model_competition(
       * combined: event features plus midpoint + quote-presence features
       * bayesian_shrinkage: Beta-binomial calibration by midpoint bucket
       * boosted_stumps: shallow gradient-boosted decision stumps on event features
+      * gaussian_naive_bayes: class-conditional Gaussian likelihoods on event features
 
     Reports both full-sample and quote-matched metrics. Market midpoint itself
     is scored as the unmodified benchmark. Repeated market/cutoff rows are
@@ -74,6 +76,7 @@ def evaluate_model_competition(
         ),
         "bayesian_shrinkage": evaluate_bayesian_walk_forward(items, **common),
         "boosted_stumps": evaluate_boosted_stumps_walk_forward(items, names, **common),
+        "gaussian_naive_bayes": evaluate_gaussian_nb_walk_forward(items, names, **common),
     }
 
     prediction_maps: dict[str, dict[tuple[str, str], dict[str, Any]]] = {}

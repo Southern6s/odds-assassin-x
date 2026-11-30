@@ -31,10 +31,10 @@ class ModelCompetitionTests(unittest.TestCase):
             test_cutoffs=1,
         )
         self.assertEqual(set(report["candidate_models"]),
-                         {"market_calibrated", "event_only", "combined", "bayesian_shrinkage", "boosted_stumps"})
+                         {"market_calibrated", "event_only", "combined", "bayesian_shrinkage", "boosted_stumps", "gaussian_naive_bayes"})
         self.assertEqual(report["common_out_of_sample_observations"],
                          report["market_quote_matched_observations"])
-        self.assertEqual(len(report["leaderboard"]), 5)
+        self.assertEqual(len(report["leaderboard"]), 6)
         self.assertEqual({item["category"] for item in report["category_leaderboard"]},
                          {"Sports", "Politics", "Economics"})
         self.assertEqual(report["market_midpoint_baseline"]["observations"],

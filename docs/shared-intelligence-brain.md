@@ -37,6 +37,34 @@ prediction target.
 - Small samples remain in shadow/evaluation status.
 - No automatic trading or profitability claim is introduced.
 
+## Cross-market research, BTC-only deployment
+
+Other markets are research laboratories, not alternate product targets. Nasdaq
+futures/ETFs and liquid crypto peers may contribute point-in-time context,
+candidate mathematical relationships, and pretraining experiences. The only
+forecast target remains the BTC 15-minute Kalshi contract.
+
+The cross-asset feature layer now includes:
+- completed-bar BTC and peer returns over configurable bar-count windows;
+- timestamp-matched historical return correlation;
+- peer-return-leading-BTC and BTC-leading-peer correlations across the next
+  aligned historical observation;
+- peer-to-BTC realized-volatility ratio;
+- explicit missing/stale status and null features when source data is unusable.
+
+Lead/lag fields are research diagnostics, not proof of predictive causality.
+They must be tested as candidate BTC features in chronological, leakage-safe
+walk-forward experiments, against the same Kalshi midpoint baseline and on
+identical observations. The alignment assumes input series share a bar
+interval and close-time convention; "next aligned" can span more than one bar
+when timestamps are missing. Do not treat it as a fixed 1-bar lead without
+validating data continuity.
+
+No cross-market signal is adopted merely because its in-sample correlation is
+high. Require adequate independent BTC outcomes, regime-aware out-of-sample
+validation, calibration, and fee/spread/slippage/liquidity-aware paper
+execution before calling it useful.
+
 ## Research basis
 The design borrows from continual learning, experience replay, drift-aware
 adaptation, and knowledge distillation. These methods address the stability /

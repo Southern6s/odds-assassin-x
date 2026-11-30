@@ -189,6 +189,22 @@ def build_cross_asset_context(
         left = [btc_returns[stamp] for stamp in common_times]
         right = [peer_returns[stamp] for stamp in common_times]
         output[f"{prefix}_corr_btc"] = _corr(left, right)
+        # Lead/lag diagnostics are calculated only from completed, aligned
+        # historical returns. "next_aligned" means the next shared timestamp,
+        # not necessarily the next fixed-duration bar when data is missing.
+        output[f"{prefix}_lead_corr_btc_next_aligned"] = (
+            _corr(right[:-1], left[1:]) if len(common_times) >= 4 else None
+        )
+        output[f"{prefix}_btc_lead_corr_peer_next_aligned"] = (
+            _corr(left[:-1], right[1:]) if len(common_times) >= 4 else None
+        )
+        output[f"{prefix}_lead_lag_observations"] = max(0, len(common_times) - 1)
+        peer_vol = pstdev(right) if len(right) >= 3 else None
+        btc_vol = pstdev(left) if len(left) >= 3 else None
+        output[f"{prefix}_relative_realized_volatility"] = (
+            peer_vol / btc_vol if peer_vol is not None and btc_vol is not None
+            and btc_vol > 1e-15 else None
+        )
         btc_one = output.get("feature_btc_return_1")
         peer_one = output.get(f"{prefix}_return_1")
         output[f"{prefix}_relative_return_1"] = (

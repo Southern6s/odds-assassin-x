@@ -84,6 +84,86 @@ class CrossAssetTransferTests(unittest.TestCase):
         self.assertEqual(result["feature_peer_sol_usd_status"], "missing")
         self.assertIsNone(result["feature_peer_sol_usd_return_1"])
 
+    def test_measures_peer_lead_lag_without_future_bars(self):
+        import math
+
+        peer_returns = [0.01, -0.02, 0.03, -0.01, 0.02, -0.03]
+        btc_returns = [0.0] + peer_returns[:-1]
+
+        def prices(returns):
+            values = [100.0]
+            for value in returns:
+                values.append(values[-1] * math.exp(value))
+            return values
+
+        data = {
+            "BTC-USD": bars(prices(btc_returns)),
+            "NQ=F": bars(prices(peer_returns)),
+        }
+        result = build_cross_asset_context(
+            data,
+            as_of=BASE + timedelta(minutes=6),
+            context_symbols=("NQ=F",),
+            return_windows=(1,),
+            correlation_window=6,
+            max_staleness_seconds=60,
+        )
+        self.assertAlmostEqual(
+            result["feature_peer_nq_f_lead_corr_btc_next_aligned"], 1.0
+        )
+        self.assertAlmostEqual(
+            result["feature_peer_nq_f_lead_corr_btc_lag_1_aligned"], 1.0
+        )
+        self.assertEqual(result["feature_peer_nq_f_lead_lag_observations"], 5)
+        self.assertEqual(result["feature_peer_nq_f_lead_lag_observations_2"], 4)
+        self.assertIsNotNone(
+            result["feature_peer_nq_f_relative_realized_volatility"]
+        )
+
+    def test_multi_horizon_lag_two_detects_peer_lead(self):
+        import math
+
+        peer_returns = [0.01, -0.02, 0.03, -0.01, 0.02, -0.03, 0.04]
+        btc_returns = [0.0, 0.0] + peer_returns[:-2]
+
+        def prices(returns):
+            values = [100.0]
+            for value in returns:
+                values.append(values[-1] * math.exp(value))
+            return values
+
+        result = build_cross_asset_context(
+            {
+                "BTC-USD": bars(prices(btc_returns)),
+                "NQ=F": bars(prices(peer_returns)),
+            },
+            as_of=BASE + timedelta(minutes=7),
+            context_symbols=("NQ=F",),
+            return_windows=(1,),
+            correlation_window=7,
+            lead_lags=(1, 2, 3),
+            max_staleness_seconds=60,
+        )
+        self.assertAlmostEqual(
+            result["feature_peer_nq_f_lead_corr_btc_lag_2_aligned"], 1.0
+        )
+        self.assertEqual(
+            result["feature_peer_nq_f_lead_lag_observations_2"], 5
+        )
+
+    def test_rejects_invalid_lead_lags(self):
+        with self.assertRaisesRegex(ValueError, "lead_lags"):
+            build_cross_asset_context(
+                {
+                    "BTC-USD": bars([100, 101, 102, 103]),
+                    "ETH-USD": bars([50, 51, 52, 53]),
+                },
+                as_of=BASE + timedelta(minutes=3),
+                context_symbols=("ETH-USD",),
+                return_windows=(1,),
+                lead_lags=(1, 0),
+            )
+
     def test_rejects_duplicate_timestamps(self):
         duplicate = bars([100, 101])
         duplicate.append(dict(duplicate[-1]))

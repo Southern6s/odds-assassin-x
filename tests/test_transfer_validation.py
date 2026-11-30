@@ -5,7 +5,9 @@ from engine.transfer_validation import evaluate_btc_transfer_ablation
 def row(ticker, forecast, resolved, probability, outcome, market=0.5, *, oos=True, regime="quiet"):
     return {"market_ticker": ticker, "forecast_at": forecast, "resolved_at": resolved,
             "model_probability": probability, "market_yes_mid": market,
-            "outcome_yes": outcome, "out_of_sample": oos, "regime": regime}
+            "outcome_yes": outcome, "out_of_sample": oos, "regime": regime,
+            "underlying_symbol": "BTC-USD", "event_duration_seconds": 900,
+            "is_binary": True, "settlement_source": "Kalshi BTC settlement index"}
 
 
 class TransferValidationTests(unittest.TestCase):
@@ -52,6 +54,13 @@ class TransferValidationTests(unittest.TestCase):
             row("A", "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z", .6, 1)]
         with self.assertRaisesRegex(ValueError, "duplicate"):
             evaluate_btc_transfer_ablation(duplicate, duplicate, scored_as_of="2026-01-02T00:00:00Z")
+
+    def test_rejects_non_btc_or_non_15_minute_contracts(self):
+        invalid = row("A", "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z", .6, 1)
+        invalid["underlying_symbol"] = "ETH-USD"
+        with self.assertRaisesRegex(ValueError, "explicit binary BTC 15-minute"):
+            evaluate_btc_transfer_ablation([invalid], [invalid],
+                scored_as_of="2026-01-02T00:00:00Z")
 
     def test_in_sample_rows_are_excluded(self):
         rows = [row("A", "2026-01-01T00:00:00Z", "2026-01-01T00:15:00Z", .7, 1, oos=False)]

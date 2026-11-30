@@ -13,6 +13,7 @@ class SharedBrainAdapterTests(unittest.TestCase):
                                           minimum_observations=2)
         self.row = {
             "market_ticker": "KXBTC15M-TEST",
+            "out_of_sample": True,
             "forecast_at": "2026-01-01T00:00:00Z",
             "resolved_at": "2026-01-01T00:15:00Z",
             "underlying_symbol": "BTC-USD",
@@ -47,6 +48,13 @@ class SharedBrainAdapterTests(unittest.TestCase):
 
     def test_rejects_non_btc_or_non_15m_contracts(self):
         bad = dict(self.row, underlying_symbol="ETH-USD")
+        result = self.adapter.score({"candidate": [bad]},
+                                    scored_as_of="2026-01-01T01:00:00Z")
+        self.assertEqual(result["newly_scored"], 0)
+        self.assertEqual(result["skipped"]["not_btc_15m"], 1)
+
+    def test_rejects_in_sample_rows(self):
+        bad = dict(self.row, out_of_sample=False)
         result = self.adapter.score({"candidate": [bad]},
                                     scored_as_of="2026-01-01T01:00:00Z")
         self.assertEqual(result["newly_scored"], 0)

@@ -40,3 +40,18 @@ and a market ticker.
 - Small samples remain shadow/evaluating; this adapter never promotes a model
   or enables real-money trading.
 - `paper_only=true`; `live_trading=false`.
+
+## CLI
+
+After a BTC-only model competition report is generated:
+
+```bash
+python -m engine.shared_brain_adapter \
+  --predictions btc-competition.json \
+  --ledger shared-brain-ledger.jsonl \
+  --scored-as-of 2026-01-01T12:00:00Z
+```
+
+The report must contain `model_predictions`; those rows are marked
+`out_of_sample: true` by the common-fold competition output. The adapter
+requires that marker as well as the BTC contract metadata above.

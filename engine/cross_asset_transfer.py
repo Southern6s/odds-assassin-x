@@ -91,6 +91,7 @@ def build_cross_asset_context(
     context_symbols: Iterable[str] = DEFAULT_CONTEXT_ASSETS,
     return_windows: tuple[int, ...] = (1, 3, 12),
     correlation_window: int = 48,
+    lead_lags: tuple[int, ...] = (1, 2, 3),
     max_staleness_seconds: int = 180,
 ) -> dict[str, Any]:
     """Build BTC and peer context from completed, timestamped bars.
@@ -117,8 +118,15 @@ def build_cross_asset_context(
         raise ValueError("return_windows must contain positive integers")
     if len(set(return_windows)) != len(return_windows):
         raise ValueError("return_windows must be unique")
-    if isinstance(correlation_window, bool) or correlation_window < 3:
+    if isinstance(correlation_window, bool) or not isinstance(correlation_window, int) or correlation_window < 3:
         raise ValueError("correlation_window must be at least 3")
+    if not lead_lags or any(
+        isinstance(lag, bool) or not isinstance(lag, int) or lag < 1
+        for lag in lead_lags
+    ):
+        raise ValueError("lead_lags must contain positive integers")
+    if len(set(lead_lags)) != len(lead_lags):
+        raise ValueError("lead_lags must be unique")
     if isinstance(max_staleness_seconds, bool) or max_staleness_seconds < 0:
         raise ValueError("max_staleness_seconds must be nonnegative")
     if btc_symbol not in series_by_symbol:
@@ -162,6 +170,10 @@ def build_cross_asset_context(
             output[f"{prefix}_lead_corr_btc_next_aligned"] = None
             output[f"{prefix}_btc_lead_corr_peer_next_aligned"] = None
             output[f"{prefix}_lead_lag_observations"] = 0
+            for lag in lead_lags:
+                output[f"{prefix}_lead_corr_btc_lag_{lag}_aligned"] = None
+                output[f"{prefix}_btc_lead_corr_peer_lag_{lag}_aligned"] = None
+                output[f"{prefix}_lead_lag_observations_{lag}"] = 0
             output[f"{prefix}_relative_realized_volatility"] = None
             output[f"{prefix}_relative_return_1"] = None
             continue
@@ -176,6 +188,10 @@ def build_cross_asset_context(
             output[f"{prefix}_lead_corr_btc_next_aligned"] = None
             output[f"{prefix}_btc_lead_corr_peer_next_aligned"] = None
             output[f"{prefix}_lead_lag_observations"] = 0
+            for lag in lead_lags:
+                output[f"{prefix}_lead_corr_btc_lag_{lag}_aligned"] = None
+                output[f"{prefix}_btc_lead_corr_peer_lag_{lag}_aligned"] = None
+                output[f"{prefix}_lead_lag_observations_{lag}"] = 0
             output[f"{prefix}_relative_realized_volatility"] = None
             output[f"{prefix}_relative_return_1"] = None
             continue
@@ -207,6 +223,17 @@ def build_cross_asset_context(
             _corr(left[:-1], right[1:]) if len(common_times) >= 4 else None
         )
         output[f"{prefix}_lead_lag_observations"] = max(0, len(common_times) - 1)
+        for lag in lead_lags:
+            # A lag of k compares peer returns at t with BTC returns k
+            # subsequent aligned observations later (and vice versa).
+            usable = len(common_times) - lag
+            output[f"{prefix}_lead_corr_btc_lag_{lag}_aligned"] = (
+                _corr(right[:-lag], left[lag:]) if usable >= 3 else None
+            )
+            output[f"{prefix}_btc_lead_corr_peer_lag_{lag}_aligned"] = (
+                _corr(left[:-lag], right[lag:]) if usable >= 3 else None
+            )
+            output[f"{prefix}_lead_lag_observations_{lag}"] = max(0, usable)
         peer_vol = pstdev(right) if len(right) >= 3 else None
         btc_vol = pstdev(left) if len(left) >= 3 else None
         output[f"{prefix}_relative_realized_volatility"] = (

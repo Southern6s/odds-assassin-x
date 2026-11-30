@@ -8,6 +8,7 @@ This module is an offline paper-research ledger; it never places orders.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import argparse
 import hashlib
 import json
 import math
@@ -49,6 +50,7 @@ def _eligible_btc_15m(row: Mapping[str, Any]) -> bool:
         and isinstance(duration, int) and not isinstance(duration, bool)
         and duration == 900
         and row.get("is_binary") is True
+        and row.get("out_of_sample") is True
         and isinstance(row.get("settlement_source"), str)
         and bool(row["settlement_source"].strip())
     )
@@ -155,3 +157,30 @@ class SharedBrainAdapter:
             "paper_only": True,
             "live_trading": False,
         }
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Score matured BTC 15m OOS predictions into the paper-only shared brain"
+    )
+    parser.add_argument("--predictions", required=True,
+                        help="Model competition JSON containing model_predictions")
+    parser.add_argument("--ledger", required=True, help="Append-only JSONL ledger path")
+    parser.add_argument("--scored-as-of", required=True,
+                        help="Timezone-aware ISO-8601 scoring cutoff")
+    args = parser.parse_args(argv)
+    try:
+        report = json.loads(Path(args.predictions).read_text(encoding="utf-8"))
+        predictions = report.get("model_predictions")
+        if not isinstance(predictions, dict):
+            raise ValueError("competition report has no model_predictions mapping")
+        result = SharedBrainAdapter(args.ledger).score(
+            predictions, scored_as_of=args.scored_as_of
+        )
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        parser.exit(2, f"Shared-brain scoring failed: {exc}\\n")
+    print(json.dumps(result, indent=2, allow_nan=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import json
+import math
 from pathlib import Path
 import time
 from typing import Any, Callable
@@ -119,7 +120,7 @@ class CoinbaseMarketDataClient:
         rows: dict[int, dict[str, Any]] = {}
         chunk_start = start_ts
         while chunk_start < end_ts:
-            chunk_end = min(chunk_start + step, end_ts)
+            chunk_end = min(chunk_start + step - granularity, end_ts)
             payload = self._get_candle_page(
                 product_id, chunk_start, chunk_end, granularity
             )
@@ -134,7 +135,7 @@ class CoinbaseMarketDataClient:
                     }
                 except (TypeError, ValueError, OverflowError) as exc:
                     raise CoinbaseMarketDataError("Coinbase candle contains invalid values") from exc
-                if any(not __import__("math").isfinite(value) for value in values.values()):
+                if any(not math.isfinite(value) for value in values.values()):
                     raise CoinbaseMarketDataError("Coinbase candle contains non-finite values")
                 if min(values["low"], values["high"], values["open"], values["close"]) <= 0 or values["volume"] < 0:
                     raise CoinbaseMarketDataError("Coinbase candle contains invalid OHLCV values")
@@ -156,7 +157,7 @@ class CoinbaseMarketDataClient:
                         ).isoformat(),
                         **values,
                     }
-            chunk_start = chunk_end
+            chunk_start = chunk_end + granularity
         return [rows[key] for key in sorted(rows)]
 
 

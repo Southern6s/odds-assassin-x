@@ -47,18 +47,20 @@ forecast target remains the BTC 15-minute Kalshi contract.
 The cross-asset feature layer now includes:
 - completed-bar BTC and peer returns over configurable bar-count windows;
 - timestamp-matched historical return correlation;
-- peer-return-leading-BTC and BTC-leading-peer correlations across the next
-  aligned historical observation;
+- peer-return-leading-BTC and BTC-leading-peer correlations across configurable
+  1-, 2-, and 3-observation aligned horizons by default;
 - peer-to-BTC realized-volatility ratio;
 - explicit missing/stale status and null features when source data is unusable.
 
 Lead/lag fields are research diagnostics, not proof of predictive causality.
 They must be tested as candidate BTC features in chronological, leakage-safe
 walk-forward experiments, against the same Kalshi midpoint baseline and on
-identical observations. The alignment assumes input series share a bar
-interval and close-time convention; "next aligned" can span more than one bar
-when timestamps are missing. Do not treat it as a fixed 1-bar lead without
-validating data continuity.
+identical observations. A lag of k compares a source return with the other
+market's return k subsequent aligned observations later. The alignment assumes
+input series share a bar interval and close-time convention; aligned
+observations can span more than one bar when timestamps are missing. Do not
+treat an aligned lag as a fixed wall-clock duration without validating data
+continuity.
 
 No cross-market signal is adopted merely because its in-sample correlation is
 high. Require adequate independent BTC outcomes, regime-aware out-of-sample

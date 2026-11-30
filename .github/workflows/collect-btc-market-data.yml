@@ -1,0 +1,71 @@
+name: Collect BTC market data
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_ts:
+        description: "Start of candle window (Unix seconds, inclusive)"
+        required: true
+        type: string
+      end_ts:
+        description: "End of candle window (Unix seconds, exclusive)"
+        required: true
+        type: string
+      granularity:
+        description: "Candle interval in seconds"
+        required: true
+        default: "60"
+        type: choice
+        options:
+          - "60"
+          - "300"
+          - "900"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: btc-market-data-collection
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Validate requested window
+        shell: bash
+        env:
+          START_TS: ${{ inputs.start_ts }}
+          END_TS: ${{ inputs.end_ts }}
+        run: |
+          set -euo pipefail
+          [[ "$START_TS" =~ ^[0-9]{1,12}$ ]] || { echo "start_ts must be Unix seconds"; exit 1; }
+          [[ "$END_TS" =~ ^[0-9]{1,12}$ ]] || { echo "end_ts must be Unix seconds"; exit 1; }
+          (( END_TS > START_TS )) || { echo "end_ts must be greater than start_ts"; exit 1; }
+          (( END_TS - START_TS <= 45 * 24 * 60 * 60 )) || {
+            echo "Collection is limited to 45 days per run."
+            exit 1
+          }
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect public BTC and peer candles
+        run: >-
+          python -m engine.btc_context_collector
+          --start-ts "${{ inputs.start_ts }}"
+          --end-ts "${{ inputs.end_ts }}"
+          --granularity "${{ inputs.granularity }}"
+          --products BTC-USD,ETH-USD,SOL-USD,XRP-USD
+          --output data/btc_context_candles.jsonl
+      - name: Upload BTC research data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-market-data-${{ github.run_id }}
+          path: data/btc_context_candles.jsonl
+          if-no-files-found: warn
+          retention-days: 30

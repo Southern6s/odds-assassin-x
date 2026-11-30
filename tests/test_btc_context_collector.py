@@ -103,7 +103,7 @@ class CoinbaseCollectorTests(unittest.TestCase):
 
         def opener(request, timeout):
             query = parse_qs(urlparse(request.full_url).query)
-            calls.append((int(query["start"][0][:4]), query))
+            calls.append(query)
             return FakeResponse([])
 
         client = CoinbaseMarketDataClient(opener=opener, retry_attempts=0)
@@ -112,8 +112,10 @@ class CoinbaseCollectorTests(unittest.TestCase):
             end_ts=1_700_000_000 + 301 * 60, granularity=60,
         )
         self.assertEqual(len(calls), 2)
-        first = parse_qs(urlparse("https://x?" + calls[0][1].get("unused", [""])[0]).query) if False else calls[0][1]
-        self.assertEqual(first["granularity"], ["60"])
+        self.assertEqual(calls[0]["granularity"], ["60"])
+        first_start = datetime.fromisoformat(calls[0]["start"][0])
+        second_start = datetime.fromisoformat(calls[1]["start"][0])
+        self.assertEqual((second_start - first_start).total_seconds(), 300 * 60)
 
     def test_validates_granularity(self):
         client = CoinbaseMarketDataClient(retry_attempts=0)

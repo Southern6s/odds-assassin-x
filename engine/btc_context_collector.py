@@ -172,6 +172,10 @@ def collect_btc_context(
     as_of: datetime | None = None,
 ) -> dict[str, Any]:
     """Append completed BTC/peer candles; BTC is the only target asset."""
+    if not products or "BTC-USD" not in products:
+        raise ValueError("products must include BTC-USD as the sole prediction target")
+    if len(set(products)) != len(products):
+        raise ValueError("products must be unique")
     cutoff = as_of or datetime.now(timezone.utc)
     if cutoff.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")

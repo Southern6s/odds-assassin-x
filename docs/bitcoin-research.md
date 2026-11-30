@@ -39,6 +39,10 @@ Start with features supported by reliable, timestamped free public data:
 - Realized volatility, candle range, and volatility changes.
 - Volume levels and normalized volume surprises.
 - Venue-specific price differences and data-quality indicators where multiple venues are available.
+- Cross-market lead/lag and relative-volatility features from Nasdaq and other
+  liquid markets, only when timestamped source data are available and after
+  BTC-specific out-of-sample validation. These markets are research inputs,
+  never alternative prediction targets.
 - Kalshi contract bid/ask, midpoint, spread, quote age, traded volume, and order-book depth/imbalance only when valid historical snapshots exist.
 
 Do not fabricate historical order-book depth from OHLCV candles. Missing or insufficient history must remain missing and trigger an explicit research opt-out where required.
@@ -85,7 +89,7 @@ This plan does not authorize live trading and does not claim execution simulatio
 
 ## 9. Data and implementation notes
 
-Use free public BTC market-data endpoints where practical and Kalshi's public market/trade/order-book data where available. Respect source rate limits and terms. Persist raw timestamped snapshots so datasets can be reproduced; do not rely on ephemeral hosted storage for durable history.
+Use free public BTC market-data endpoints where practical and Kalshi's public market/trade/order-book data where available. The `engine.btc_context_collector` uses Coinbase Exchange's unauthenticated public candle endpoint for BTC-USD and optional liquid crypto peer context. It stores candle start and close timestamps separately and only marks a candle complete when its close time is at or before the collection cutoff. Its manual GitHub Actions workflow uploads the resulting JSONL as a 30-day artifact. Nasdaq/NQ ingestion is a separate follow-up: do not silently substitute an unverified feed or forward-fill closed-market prices. Respect source rate limits and terms. Persist raw timestamped snapshots so datasets can be reproduced; do not rely on ephemeral hosted storage for durable history.
 
 The existing `engine.crypto_features` builder is a feature foundation, not a data collector, probability model, or proven edge. Adapt it only through BTC-specific, tested cohort logic. Do not change shared research defaults blindly; 15-minute cohorts need their own explicit feature-age and quote-freshness settings validated against actual feed cadence.
 

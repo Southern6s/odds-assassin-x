@@ -25,7 +25,7 @@ class BTCTransferDatasetTests(unittest.TestCase):
             context_symbols=("NQ=F",), max_staleness_seconds=60)
         self.assertEqual(report["eligible_rows"], 1)
         row = report["rows"][0]
-        self.assertEqual(row["cross_asset_features_as_of"], self.times[-1].replace("+00:00", "Z"))
+        self.assertEqual(row["cross_asset_features_as_of"], self.times[-1].replace("Z", "+00:00"))
         self.assertEqual(row["prediction_target"], "BTC_KALSHI_15M")
         self.assertTrue(row["cross_asset_research_only"])
         self.assertNotEqual(row["feature_cross_asset_btc_close"], 10000)
@@ -53,7 +53,8 @@ class BTCTransferDatasetTests(unittest.TestCase):
         self.assertIsNone(row["feature_peer_nq_f_corr_btc"])
 
     def test_stale_btc_abstains(self):
-        report = attach_btc_transfer_features([self.base], self.series,
+        stale_row = dict(self.base, forecast_at="2026-01-01T00:05:00Z")
+        report = attach_btc_transfer_features([stale_row], self.series,
             context_symbols=("NQ=F",), max_staleness_seconds=1)
         self.assertEqual(report["eligible_rows"], 0)
         self.assertEqual(report["skipped"]["btc_data_unavailable"], 1)

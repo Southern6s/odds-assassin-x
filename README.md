@@ -1,3 +1,23 @@
+# ODDS ASSASSIN X — Bitcoin-only research focus
+
+## Active scope (current project direction)
+
+ODDS ASSASSIN X is focused exclusively on **Bitcoin (BTC) prediction research**, with Kalshi 15-minute BTC contracts as the primary target. Weather, sports, tennis, other crypto assets, and unrelated prediction categories are out of scope for active development.
+
+- **Asset:** BTC only. Do not add ETH, altcoins, or cross-asset prediction targets during this phase.
+- **Prediction horizon:** Kalshi 15-minute BTC contracts. Confirm each contract's exact rules, cutoff, and settlement source before labeling it.
+- **Market context:** completed BTC candles, returns, volatility, volume, liquidity, and available order-book/quote data. Nasdaq futures or equity-market variables may be tested as optional explanatory features, but their predictive value must be demonstrated out of sample.
+- **Benchmarks:** compare forecasts with the contemporaneous Kalshi market-implied probability and simple BTC-only baselines on the same observations.
+- **Validation:** chronological out-of-sample testing, Brier score, log loss, calibration, coverage, and adequate sample size. Do not claim an edge from in-sample results.
+- **Abstention:** opt out when contract rules or labels are ambiguous, quotes/features are stale or missing, liquidity is inadequate, or the model has not passed validation.
+- **Safety:** research and paper-only. No real-money trading or order placement during testing.
+
+Existing non-BTC code and historical research artifacts are retained for traceability, but are not part of the active roadmap and must not be extended unless the project scope is explicitly changed.
+
+See [Bitcoin 15-minute research plan](docs/bitcoin-research.md) for the cohort, timestamp, leakage, benchmark, and opt-out requirements.
+
+---
+
 # ODDS ASSASSIN X — Free mobile prototype
 
 Read-only Kalshi public market scanner. No account login, private API key, order placement, or real-money trading.

@@ -43,6 +43,14 @@ def _index(rows: Iterable[Mapping[str, Any]], *, as_of: datetime,
             raise ValueError(f"{label} rows must be mappings")
         if row.get("out_of_sample") is not True:
             continue
+        symbol = str(row.get("underlying_symbol", "")).upper()
+        duration = row.get("event_duration_seconds")
+        if (symbol not in {"BTC", "BTC-USD", "XBT"}
+                or isinstance(duration, bool) or duration != 900
+                or row.get("is_binary") is not True
+                or not isinstance(row.get("settlement_source"), str)
+                or not row["settlement_source"].strip()):
+            raise ValueError(f"{label} row must be an explicit binary BTC 15-minute contract with settlement source")
         ticker = row.get("market_ticker")
         if not isinstance(ticker, str) or not ticker.strip():
             raise ValueError(f"{label} row requires market_ticker")

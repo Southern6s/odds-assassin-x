@@ -117,6 +117,16 @@ class CoinbaseCollectorTests(unittest.TestCase):
         second_start = datetime.fromisoformat(calls[1]["start"][0])
         self.assertEqual((second_start - first_start).total_seconds(), 300 * 60)
 
+    def test_requires_btc_as_prediction_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "BTC-USD"):
+                collect_btc_context(
+                    CoinbaseMarketDataClient(retry_attempts=0),
+                    start_ts=0, end_ts=60, granularity=60,
+                    products=("ETH-USD",),
+                    output_path=Path(directory) / "context.jsonl",
+                )
+
     def test_validates_granularity(self):
         client = CoinbaseMarketDataClient(retry_attempts=0)
         with self.assertRaisesRegex(ValueError, "granularity"):

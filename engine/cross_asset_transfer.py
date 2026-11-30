@@ -159,6 +159,10 @@ def build_cross_asset_context(
             for window in return_windows:
                 output[f"{prefix}_return_{window}"] = None
             output[f"{prefix}_corr_btc"] = None
+            output[f"{prefix}_lead_corr_btc_next_aligned"] = None
+            output[f"{prefix}_btc_lead_corr_peer_next_aligned"] = None
+            output[f"{prefix}_lead_lag_observations"] = 0
+            output[f"{prefix}_relative_realized_volatility"] = None
             output[f"{prefix}_relative_return_1"] = None
             continue
 
@@ -169,6 +173,10 @@ def build_cross_asset_context(
             for window in return_windows:
                 output[f"{prefix}_return_{window}"] = None
             output[f"{prefix}_corr_btc"] = None
+            output[f"{prefix}_lead_corr_btc_next_aligned"] = None
+            output[f"{prefix}_btc_lead_corr_peer_next_aligned"] = None
+            output[f"{prefix}_lead_lag_observations"] = 0
+            output[f"{prefix}_relative_realized_volatility"] = None
             output[f"{prefix}_relative_return_1"] = None
             continue
 

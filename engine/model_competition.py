@@ -194,8 +194,17 @@ def evaluate_model_competition(
             "status_reason": reason,
         })
 
+    model_predictions = {
+        model_name: [
+            {**dict(mapping[key]), "model": model_name, "out_of_sample": True}
+            for key in ordered_keys
+        ]
+        for model_name, mapping in prediction_maps.items()
+    }
+
     return {
         "leaderboard": leaderboard,
+        "model_predictions": model_predictions,
         "market_midpoint_baseline": market_baseline_metrics,
         "common_out_of_sample_observations": len(ordered_keys),
         "market_quote_matched_observations": len(quote_keys),

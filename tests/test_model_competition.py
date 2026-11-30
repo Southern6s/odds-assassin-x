@@ -35,6 +35,12 @@ class ModelCompetitionTests(unittest.TestCase):
         self.assertEqual(report["common_out_of_sample_observations"],
                          report["market_quote_matched_observations"])
         self.assertEqual(len(report["leaderboard"]), 5)
+        self.assertEqual(set(report["model_predictions"]), set(report["candidate_models"]))
+        self.assertTrue(all(
+            row["out_of_sample"]
+            for rows in report["model_predictions"].values()
+            for row in rows
+        ))
         self.assertEqual({item["category"] for item in report["category_leaderboard"]},
                          {"Sports", "Politics", "Economics"})
         self.assertEqual(report["market_midpoint_baseline"]["observations"],

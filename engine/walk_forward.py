@@ -249,6 +249,10 @@ def evaluate_walk_forward(
             prediction_rows.append({
                 "market_ticker": row.get("market_ticker"),
                 "event_ticker": row.get("event_ticker"),
+                "underlying_symbol": row.get("underlying_symbol"),
+                "event_duration_seconds": row.get("event_duration_seconds"),
+                "is_binary": row.get("is_binary"),
+                "settlement_source": row.get("settlement_source"),
                 "category": row.get("category"),
                 "series_ticker": row.get("series_ticker"),
                 "forecast_at": row.get("forecast_at"),

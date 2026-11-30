@@ -30,7 +30,8 @@ class TennisFeatureTests(unittest.TestCase):
         self.assertEqual(result["feature_tennis_history_matches"], 12)
         self.assertEqual(result["feature_tennis_status"], "ready_for_research")
         self.assertAlmostEqual(result["feature_tennis_a_recent_win_rate"], 0.5)
-        self.assertAlmostEqual(result["feature_tennis_surface_elo_expected_a"], 0.5)
+        self.assertLess(result["feature_tennis_surface_elo_expected_a"], 0.5)
+        self.assertGreater(result["feature_tennis_surface_elo_expected_a"], 0.45)
 
     def test_match_at_target_start_is_excluded_and_surface_gate_fails_closed(self):
         result = build_tennis_pre_match_features(

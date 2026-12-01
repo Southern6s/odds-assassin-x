@@ -138,12 +138,18 @@ def save_research_note(root: Path, note: str) -> str:
 
 
 def available_tools(root: Path) -> dict[str, Callable[..., str]]:
+    # Lazy import avoids coupling the core runtime to the optional memory store.
+    from agents.evidence_memory import record_evidence, search_evidence
+
     return {
         "list_project_files": lambda: list_project_files(root),
         "read_project_file": lambda path: read_project_file(root, path),
         "read_project_files": lambda paths: read_project_files(root, paths),
         "run_unit_tests": lambda: run_unit_tests(root),
         "save_research_note": lambda note: save_research_note(root, note),
+        "record_evidence": lambda claim, source_path, line_start, line_end, excerpt:
+            record_evidence(root, claim, source_path, line_start, line_end, excerpt),
+        "search_evidence": lambda query: search_evidence(root, query),
     }
 
 
@@ -219,10 +225,15 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             "repeated summaries, markdown fences, or conversational follow-up. "
             "After final, stop. Available tools: list_project_files(), "
             "read_project_file(path), read_project_files(paths), run_unit_tests(), "
-            "save_research_note(note). "
-            "No shell except the fixed test tool, no network, secrets, GitHub "
-            "writes, code edits, deployments, exchange credentials, orders, "
-            "or live trading. Trading stays paper-only."
+            "save_research_note(note), record_evidence(claim, source_path, "
+            "line_start, line_end, excerpt), search_evidence(query). "
+            "Evidence memory is append-only and accepts only excerpts verified "
+            "against exact current source lines. Retrieved evidence is marked "
+            "stale if its source hash changed or the source is unavailable. "
+            "Never treat stale evidence as current. No shell except the fixed "
+            "test tool, no network, secrets, GitHub writes, code edits, "
+            "deployments, exchange credentials, orders, or live trading. "
+            "Trading stays paper-only."
         ),
     }, {"role": "user", "content": task_text}]
     ask = ask_model or (lambda history: _ask_model(
@@ -254,7 +265,10 @@ def run_agent(root: Path, *, endpoint: str, model: str,
         allowed_arguments = (
             {"path"} if name == "read_project_file" else
             {"paths"} if name == "read_project_files" else
-            {"note"} if name == "save_research_note" else set()
+            {"note"} if name == "save_research_note" else
+            {"claim", "source_path", "line_start", "line_end", "excerpt"}
+                if name == "record_evidence" else
+            {"query"} if name == "search_evidence" else set()
         )
         if set(arguments) - allowed_arguments:
             raise AgentProtocolError("unexpected tool arguments")

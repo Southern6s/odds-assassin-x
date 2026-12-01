@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from agents.evidence_memory import record_evidence
 from agents.reasoning_runtime import (
     AgentProtocolError, list_project_files, read_project_file, read_project_files, run_agent,
 )
@@ -78,6 +79,24 @@ class ReasoningRuntimeTests(unittest.TestCase):
                                ask_model=lambda _: next(replies))
             self.assertIn("note saved", result)
             self.assertTrue((root / "artifacts/agent-notes/note-0001.md").exists())
+
+    def test_runtime_exposes_independent_evidence_critic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "engine").mkdir()
+            (root / "engine" / "sample.py").write_text("VALUE = 7\\n", encoding="utf-8")
+            record_evidence(root, "The value is seven", "engine/sample.py",
+                            1, 1, "VALUE = 7")
+            replies = iter([
+                json.dumps({"tool": "list_project_files", "arguments": {}}),
+                json.dumps({"tool": "audit_claims", "arguments": {
+                    "claims": [{"claim": "The value is seven", "evidence_ids": [1]}]
+                }}),
+                json.dumps({"final": "Critic completed."}),
+            ])
+            result = run_agent(root, endpoint="unused", model="test",
+                               ask_model=lambda _: next(replies))
+            self.assertIn("Critic completed", result)
 
     def test_unavailable_tool_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

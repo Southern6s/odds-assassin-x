@@ -94,6 +94,34 @@ class ReasoningRuntimeTests(unittest.TestCase):
                 run_agent(Path(tmp), endpoint="unused", model="test",
                           ask_model=lambda _: "Thank you! Let me know if you need more help.")
 
+    def test_inventory_must_be_first_tool_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(AgentProtocolError, "first tool call must inventory"):
+                run_agent(root, endpoint="unused", model="test",
+                          ask_model=lambda _: json.dumps({
+                              "tool": "read_project_file",
+                              "arguments": {"path": "README.md"}
+                          }))
+
+    def test_final_report_cannot_skip_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(AgentProtocolError, "inventoried before"):
+                run_agent(Path(tmp), endpoint="unused", model="test",
+                          ask_model=lambda _: json.dumps({"final": "unsupported"}))
+
+    def test_symlinked_source_path_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root, external = Path(tmp), Path(outside)
+            (root / "engine").mkdir()
+            (external / "secret.py").write_text("secret")
+            try:
+                (root / "engine" / "linked.py").symlink_to(external / "secret.py")
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable on this platform")
+            with self.assertRaises(ValueError):
+                read_project_file(root, "engine/linked.py")
+
     def test_tool_turn_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

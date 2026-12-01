@@ -1,8 +1,9 @@
 """Free, read-only Coinbase Exchange candle collection for BTC research.
 
 Coinbase candle timestamps identify candle start time. This collector stores
-both start and close timestamps and marks only candles fully closed by as_of
-as complete. It fetches public market data only; no authentication or orders.
+both start and close timestamps and records when each response became
+available to this process. Historical backfills are therefore not falsely
+treated as point-in-time data at their old market timestamps.
 """
 from __future__ import annotations
 
@@ -171,7 +172,7 @@ def collect_btc_context(
     products: tuple[str, ...] = ("BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD"),
     as_of: datetime | None = None,
 ) -> dict[str, Any]:
-    """Append completed BTC/peer candles; BTC is the only target asset."""
+    """Append completed BTC/peer candles with actual post-fetch availability time."""
     if not products or "BTC-USD" not in products:
         raise ValueError("products must include BTC-USD as the sole prediction target")
     if len(set(products)) != len(products):
@@ -201,6 +202,9 @@ def collect_btc_context(
                     product, start_ts=start_ts, end_ts=end_ts,
                     granularity=granularity,
                 )
+                # Timestamp after the response arrives: never backdate availability
+                # to the request start or to the candle's historical close time.
+                available_at = datetime.now(timezone.utc).isoformat()
                 for candle in candles:
                     close_at = datetime.fromisoformat(candle["timestamp"])
                     if close_at > cutoff:
@@ -210,8 +214,14 @@ def collect_btc_context(
                     if key in seen:
                         continue
                     seen.add(key)
-                    record = {**candle, "captured_at": captured_at,
-                              "is_complete": True, "paper_only": True}
+                    record = {
+                        **candle,
+                        "captured_at": captured_at,
+                        "available_at": available_at,
+                        "availability_source": "collector_response_received_at",
+                        "is_complete": True,
+                        "paper_only": True,
+                    }
                     handle.write(json.dumps(record, sort_keys=True) + "\n")
                     report["candles_written"] += 1
             except (CoinbaseMarketDataError, ValueError, OSError) as exc:

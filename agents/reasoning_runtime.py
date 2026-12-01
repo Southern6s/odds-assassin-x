@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 MAX_TURNS = 8
-MAX_TOOL_OUTPUT = 12_000
+MAX_TOOL_OUTPUT = 18_000
 MAX_INVENTORY_FILES = 500
 ALLOWED_ROOT_FILES = frozenset({"README.md"})
 ALLOWED_DIRS = (".github/workflows", "agents", "docs", "engine", "tests")
@@ -75,6 +75,23 @@ def read_project_file(root: Path, relative_path: str) -> str:
     return path.read_text(encoding="utf-8", errors="replace")[:MAX_TOOL_OUTPUT]
 
 
+def read_project_files(root: Path, paths: list[str]) -> str:
+    """Read a bounded batch of real allowlisted files in one model tool turn."""
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 5:
+        raise ValueError("paths must be a list containing 1–5 project-relative paths")
+    sections = []
+    remaining = MAX_TOOL_OUTPUT
+    for relative_path in paths:
+        content = read_project_file(root, relative_path)
+        section = f"--- BEGIN {relative_path} ---\\n{content}\\n--- END {relative_path} ---\\n"
+        if len(section) > remaining:
+            sections.append("[BATCH_TRUNCATED: remaining files were not read]")
+            break
+        sections.append(section)
+        remaining -= len(section)
+    return "\\n".join(sections)
+
+
 def run_unit_tests(root: Path) -> str:
     """Run only the repository's fixed unittest discovery command."""
     result = subprocess.run(
@@ -111,6 +128,7 @@ def available_tools(root: Path) -> dict[str, Callable[..., str]]:
     return {
         "list_project_files": lambda: list_project_files(root),
         "read_project_file": lambda path: read_project_file(root, path),
+        "read_project_files": lambda paths: read_project_files(root, paths),
         "run_unit_tests": lambda: run_unit_tests(root),
         "save_research_note": lambda note: save_research_note(root, note),
     }
@@ -184,7 +202,8 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             'one JSON object {"final":"REPORT"}. No greetings, sign-offs, '
             "repeated summaries, markdown fences, or conversational follow-up. "
             "After final, stop. Available tools: list_project_files(), "
-            "read_project_file(path), run_unit_tests(), save_research_note(note). "
+            "read_project_file(path), read_project_files(paths), run_unit_tests(), "
+            "save_research_note(note). "
             "No shell except the fixed test tool, no network, secrets, GitHub "
             "writes, code edits, deployments, exchange credentials, orders, "
             "or live trading. Trading stays paper-only."
@@ -213,6 +232,7 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             raise AgentProtocolError("model requested an unavailable tool")
         allowed_arguments = (
             {"path"} if name == "read_project_file" else
+            {"paths"} if name == "read_project_files" else
             {"note"} if name == "save_research_note" else set()
         )
         if set(arguments) - allowed_arguments:

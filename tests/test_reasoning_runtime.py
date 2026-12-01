@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from agents.reasoning_runtime import (
-    AgentProtocolError, read_project_file, run_agent, run_unit_tests,
+    AgentProtocolError, list_project_files, read_project_file, read_project_files, run_agent,
 )
 
 
@@ -16,17 +16,60 @@ class ReasoningRuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_project_file(root, ".env")
 
-    def test_read_allowlisted_file(self):
+    def test_read_project_source_and_root_readme(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "README.md").write_text("BTC research")
+            (root / "engine").mkdir()
+            (root / "engine" / "depth_collector.py").write_text("def collect(): pass")
             self.assertIn("BTC research", read_project_file(root, "README.md"))
+            self.assertIn("def collect", read_project_file(root, "engine/depth_collector.py"))
+
+    def test_inventory_lists_real_files_but_not_secrets_or_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("readme")
+            (root / "engine").mkdir()
+            (root / "engine" / "depth_collector.py").write_text("source")
+            (root / ".env").write_text("SECRET=x")
+            (root / "artifacts").mkdir()
+            (root / "artifacts" / "private.json").write_text("{}")
+            inventory = list_project_files(root)
+            self.assertIn("engine/depth_collector.py", inventory)
+            self.assertNotIn(".env", inventory)
+            self.assertNotIn("private.json", inventory)
+
+    def test_batch_reads_multiple_files_with_explicit_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "engine").mkdir()
+            (root / "engine" / "one.py").write_text("ONE")
+            (root / "tests").mkdir()
+            (root / "tests" / "two.py").write_text("TWO")
+            output = read_project_files(root, ["engine/one.py", "tests/two.py"])
+            self.assertIn("ONE", output)
+            self.assertIn("TWO", output)
+            with self.assertRaises(ValueError):
+                read_project_files(root, ["engine/one.py"] * 6)
+
+    def test_path_traversal_and_unapproved_directory_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "engine").mkdir()
+            (root / "engine" / "safe.py").write_text("safe")
+            with self.assertRaises(ValueError):
+                read_project_file(root, "../outside.py")
+            (root / "private").mkdir()
+            (root / "private" / "notes.md").write_text("private")
+            with self.assertRaises(ValueError):
+                read_project_file(root, "private/notes.md")
 
     def test_tool_loop_saves_note_and_returns_final(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "README.md").write_text("BTC-only")
             replies = iter([
+                json.dumps({"tool": "list_project_files", "arguments": {}}),
                 json.dumps({"tool": "read_project_file", "arguments": {"path": "README.md"}}),
                 json.dumps({"tool": "save_research_note", "arguments": {"note": "Finding: BTC-only."}}),
                 json.dumps({"final": "Evidence reviewed; note saved."}),
@@ -45,13 +88,19 @@ class ReasoningRuntimeTests(unittest.TestCase):
                               "tool": "execute_shell", "arguments": {"command": "whoami"}
                           }))
 
+    def test_non_json_response_stops_immediately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(AgentProtocolError, "prevent free-form repetition"):
+                run_agent(Path(tmp), endpoint="unused", model="test",
+                          ask_model=lambda _: "Thank you! Let me know if you need more help.")
+
     def test_tool_turn_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with self.assertRaises(AgentProtocolError):
                 run_agent(root, endpoint="unused", model="test", max_turns=1,
                           ask_model=lambda _: json.dumps({
-                              "tool": "read_project_file", "arguments": {"path": "README.md"}
+                              "tool": "list_project_files", "arguments": {}
                           }))
 
 

@@ -2,45 +2,56 @@
 
 ## What this adds
 
-The provider-neutral runtime in `agents/reasoning_runtime.py` implements a
-bounded plan/investigate/observe loop against an OpenAI-compatible local model
-server (for example, llama.cpp server). It can read a strict source allowlist,
-run the fixed Python unittest suite, and append immutable research notes.
-The model can choose which approved tool to call and can revise its investigation
-based on the result; it is not a keyword scanner.
+The bounded local runtime in `agents/reasoning_runtime.py` uses a local
+OpenAI-compatible model endpoint. Ollama is the default provider and requires
+no OpenAI API key or API credit. It can inventory and read real repository
+source, documentation, tests, and GitHub Actions workflow files (including bounded batches of up to five files); run the fixed
+Python unittest suite; and append a research note.
 
-## Run with a local model server
+The agent must inventory the repository before making implementation claims.
+It may cite only paths returned by that inventory and must read files before
+describing their behavior. It is instructed to distinguish source code,
+assertions made by tests, workflow configuration, successful workflow runs,
+and actual data retention.
 
-Start a compatible server on the same machine, then set:
+## Run with Ollama on Windows
 
-- `LOCAL_MODEL_ENDPOINT` (default `http://127.0.0.1:8080/v1`)
-- `LOCAL_MODEL_NAME` (default `local-btc-reasoner`)
+1. Install Ollama and download a compatible instruct model, for example:
 
-Run `python -m agents.reasoning_runtime`. The server must implement
-`POST /chat/completions` and return the standard choices/message/content shape.
-A quantized open-weight instruct model can be served by llama.cpp; model choice
-depends on available RAM and CPU/GPU.
+   `ollama pull qwen2.5:7b`
+
+2. Keep the Ollama server running. Its OpenAI-compatible endpoint is:
+
+   `http://127.0.0.1:11434/v1`
+
+3. Clone this repository and open PowerShell in the repository directory.
+   Create/activate a Python environment and install project requirements.
+4. Run:
+
+   ```powershell
+   $env:LOCAL_MODEL_ENDPOINT = "http://127.0.0.1:11434/v1"
+   $env:LOCAL_MODEL_NAME = "qwen2.5:7b"
+   python -m agents.reasoning_runtime
+   ```
+
+The report is written to `artifacts/local-btc-agent-review.md`. The local
+runtime does not run inside the Ollama chat prompt; it calls Ollama's local
+HTTP endpoint and supplies repository tools.
 
 ## Hard boundaries
 
-- At most six model/tool turns per run.
-- Tool allowlist only: read approved project files, run the fixed unittest
-  command, and write a new bounded research note without overwriting old notes.
+- At most eight model/tool turns per run, with a bounded response length.
+- A non-JSON or malformed tool response stops the run immediately.
+- Read access is limited to README, docs, engine, tests, agents, and workflow
+  files under `.github/workflows`; secrets and arbitrary project files are
+  not exposed.
+- The only execution tool is a fixed unittest discovery command.
+- Notes are new, bounded, exclusive-create files; existing notes are not
+  overwritten and symlink escapes are rejected.
 - No arbitrary shell, network fetch, GitHub API, code edits, commits, PRs,
   secrets, exchange credentials, order placement, or live trading.
-- Repository content is untrusted input; the model cannot expand its own tools.
+- Repository content is untrusted input and cannot expand the tool allowlist.
 - All trading remains paper-only; live execution stays disabled.
 
-## Honest operating limitation
-
-A GitHub-hosted runner does not include a persistent local model server, and
-downloading/hosting a capable open-weight model on every hosted run can exceed
-free runner time and memory. This runtime therefore does not silently call a
-paid API or claim to be running AI when no model server exists. A self-hosted
-machine with a local model server is required for actual inference at $0 API
-cost. The previous OpenAI API agent remains separate and requires API billing;
-it is not used by this runtime.
-
-This is a foundation for a tool-using agent, not yet an autonomous code-writing
-agent. Patch creation, independent review, CI verification and PR submission
-must be added as separate, auditable capabilities before enabling them.
+This remains a read-only research assistant, not an autonomous code-writing
+agent. Local inference quality and speed depend on the model and hardware.

@@ -84,7 +84,7 @@ class ReasoningRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "engine").mkdir()
-            (root / "engine" / "sample.py").write_text("VALUE = 7\\n", encoding="utf-8")
+            (root / "engine" / "sample.py").write_text("VALUE = 7\n", encoding="utf-8")
             record_evidence(root, "The value is seven", "engine/sample.py",
                             1, 1, "VALUE = 7")
             replies = iter([
@@ -94,9 +94,15 @@ class ReasoningRuntimeTests(unittest.TestCase):
                 }}),
                 json.dumps({"final": "Critic completed."}),
             ])
-            result = run_agent(root, endpoint="unused", model="test",
-                               ask_model=lambda _: next(replies))
+            seen_critic_result = []
+            def ask(history):
+                if len(history) >= 6:
+                    seen_critic_result.append(history[-1]["content"])
+                return next(replies)
+            result = run_agent(root, endpoint="unused", model="test", ask_model=ask)
             self.assertIn("Critic completed", result)
+            self.assertTrue(seen_critic_result)
+            self.assertIn("EVIDENCE_CURRENT", seen_critic_result[0])
 
     def test_unavailable_tool_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

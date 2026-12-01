@@ -54,6 +54,7 @@ jobs:
           python-version: "3.12"
       - name: Download BTC candle artifact
         env:
+          GH_TOKEN: ${{ github.token }}
           COLLECTION_RUN_ID: ${{ inputs.collection_run_id }}
         run: |
           set -euo pipefail

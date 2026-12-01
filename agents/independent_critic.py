@@ -38,7 +38,15 @@ def audit_claims(root: Path, claims: list[dict[str, Any]]) -> str:
             raise ValueError("evidence_ids must contain 1–20 unique positive integers")
         normalized.append((claim.strip(), ids))
 
-    db_path = root.resolve() / "artifacts" / "agent-memory" / "evidence.sqlite3"
+    base = root.resolve()
+    artifacts_dir = base / "artifacts"
+    memory_dir = artifacts_dir / "agent-memory"
+    if artifacts_dir.is_symlink() or memory_dir.is_symlink():
+        raise ValueError("evidence storage directories must not be symlinks")
+    resolved_memory = memory_dir.resolve()
+    if base not in resolved_memory.parents:
+        raise ValueError("evidence storage resolves outside the project")
+    db_path = resolved_memory / "evidence.sqlite3"
     if db_path.is_symlink():
         raise ValueError("evidence database must not be a symlink")
     if not db_path.is_file():

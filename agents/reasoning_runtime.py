@@ -238,9 +238,6 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             ) from exc
         if not isinstance(action, dict):
             raise AgentProtocolError("model response must be a JSON object")
-        # Enforce the inventory-first rule in code, not just in the prompt.
-        if turn_index == 0 and name != "list_project_files":
-            raise AgentProtocolError("the first tool call must inventory the repository")
         if isinstance(action.get("final"), str):
             if turn_index == 0:
                 raise AgentProtocolError("the repository must be inventoried before a final report")
@@ -249,6 +246,9 @@ def run_agent(root: Path, *, endpoint: str, model: str,
                 raise AgentProtocolError("model returned an empty final report")
             return report
         name, arguments = action.get("tool"), action.get("arguments", {})
+        # Enforce the inventory-first rule in code, not just in the prompt.
+        if turn_index == 0 and name != "list_project_files":
+            raise AgentProtocolError("the first tool call must inventory the repository")
         if name not in tools or not isinstance(arguments, dict):
             raise AgentProtocolError("model requested an unavailable tool")
         allowed_arguments = (

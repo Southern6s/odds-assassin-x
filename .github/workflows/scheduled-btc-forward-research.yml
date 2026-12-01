@@ -1,0 +1,87 @@
+name: Scheduled BTC forward research
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: btc-forward-research
+  cancel-in-progress: false
+
+jobs:
+  collect-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out current main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: pip install -r requirements.txt
+      - name: Run complete unit test suite
+        run: python -m unittest discover -s tests -v
+      - name: Collect recent completed BTC candles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          END_TS="$(date -u +%s)"
+          END_TS="$(( END_TS / 60 * 60 ))"
+          START_TS="$(( END_TS - 5400 ))"
+          echo "Collecting completed one-minute BTC candles from $START_TS through $END_TS UTC"
+          python -m engine.btc_context_collector \
+            --start-ts "$START_TS" \
+            --end-ts "$END_TS" \
+            --granularity 60 \
+            --products BTC-USD \
+            --output data/btc_context_candles.jsonl | tee data/btc_collection_report.json
+      - name: Enforce research-only safety and data quality
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("data/btc_collection_report.json").read_text())
+          if report.get("live_trading") is not False or report.get("paper_only") is not True:
+              raise SystemExit("Safety invariant failed: this workflow must remain read-only")
+          if report.get("products_failed"):
+              raise SystemExit(f"One or more market-data products failed: {report['products_failed']}")
+          path = Path("data/btc_context_candles.jsonl")
+          rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+          if not rows:
+              raise SystemExit("No completed candles were collected")
+          btc_rows = [row for row in rows if row.get("product_id") == "BTC-USD"]
+          if len(btc_rows) != len(rows):
+              raise SystemExit("Non-BTC rows are not allowed in the active research cohort")
+          if not btc_rows:
+              raise SystemExit("BTC target candles are missing")
+          if any(row.get("is_complete") is not True for row in rows):
+              raise SystemExit("Incomplete candle was included in the forward dataset")
+          print(json.dumps({
+              "rows": len(rows),
+              "btc_rows": len(btc_rows),
+              "products": ["BTC-USD"],
+              "first_close": min(row["timestamp"] for row in rows),
+              "last_close": max(row["timestamp"] for row in rows),
+              "paper_only": True,
+              "live_trading": False,
+          }, indent=2))
+          PY
+      - name: Upload immutable forward-data batch
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-forward-research-${{ github.run_id }}
+          path: |
+            data/btc_context_candles.jsonl
+            data/btc_collection_report.json
+          if-no-files-found: error
+          retention-days: 30

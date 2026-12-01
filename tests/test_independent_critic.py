@@ -36,7 +36,9 @@ class IndependentCriticTests(unittest.TestCase):
 
     def test_missing_evidence_is_unverified(self):
         with tempfile.TemporaryDirectory() as tmp:
-            report = audit_claims(Path(tmp), [{"claim": "Unsupported claim",
+            root = Path(tmp)
+            self._fixture(root)
+            report = audit_claims(root, [{"claim": "Unsupported claim",
                                                 "evidence_ids": [999]}])
             self.assertIn("[UNVERIFIED]", report)
             self.assertIn("#999=missing", report)

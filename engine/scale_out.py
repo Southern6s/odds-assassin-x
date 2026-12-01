@@ -106,6 +106,16 @@ def simulate_scale_out(
     if min(entry_fee, exit_fee, slippage) < 0:
         raise ValueError("fees and slippage must be nonnegative")
     plan = validate_scale_out_plan(levels)
+    target_quantities = [
+        min(initial_contracts, int(math.ceil(
+            initial_contracts * level.fraction_of_initial - 1e-12
+        )))
+        for level in plan
+    ]
+    if sum(target_quantities) > initial_contracts:
+        raise ValueError(
+            "rounded scale-out quantities exceed the initial contract count"
+        )
     completed = [0] * len(plan)
     closed = 0
     fills: list[ScaleOutFill] = []

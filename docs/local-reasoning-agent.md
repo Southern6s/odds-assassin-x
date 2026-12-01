@@ -78,3 +78,19 @@ source evidence blocks completion. The planner database is local at
 This layer structures research and makes progress auditable; it does not
 guarantee that a plan is scientifically sound. The agent must still challenge
 assumptions, test alternatives, and report unresolved questions honestly.
+
+
+## Independent evidence critic
+
+The runtime exposes `audit_claims(claims)` as a separate deterministic
+verification pass. Each claim must include one or more evidence-memory IDs.
+The critic independently reopens the cited source, checks the exact line range,
+and recomputes the source SHA-256. It reports current source matches, stale or
+invalid citations, and unverified/missing evidence.
+
+**Important limitation:** this is a provenance and freshness audit, not a
+semantic entailment engine. `EVIDENCE_CURRENT` means the citation is still
+intact; it does not prove that the excerpt logically supports the claim.
+The primary model must not treat this result as a second-model agreement or
+as proof of correctness. A later model-based adversarial review should be
+evaluated separately against known-answer tests.

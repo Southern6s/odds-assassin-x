@@ -1,0 +1,42 @@
+name: ODDS ASSASSIN X AI BTC Research
+
+on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: odds-assassin-ai-btc-research
+  cancel-in-progress: false
+
+jobs:
+  research-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run project tests
+        run: python -m unittest discover -s tests -v
+      - name: Run read-only OpenAI BTC research analyst
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+        run: python -m agents.odds_research_agent
+      - name: Upload research memo
+        uses: actions/upload-artifact@v4
+        with:
+          name: odds-assassin-ai-btc-review-${{ github.run_id }}
+          path: artifacts/ai-btc-research-review.md
+          if-no-files-found: error
+          retention-days: 30

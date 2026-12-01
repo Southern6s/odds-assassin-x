@@ -12,7 +12,7 @@ class ScaleOutTests(unittest.TestCase):
     def setUp(self):
         self.plan = (
             ScaleOutLevel(0.05, 0.50, "secure_half"),
-            ScaleOutLevel(0.10, 0.25, "secure_quarter"),
+            ScaleOutLevel(0.15, 0.25, "secure_quarter"),
         )
 
     def test_staged_exits_secure_profit_and_leave_runner(self):

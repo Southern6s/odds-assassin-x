@@ -35,70 +35,76 @@ def _case(name: str, check: Callable[[], None]) -> dict[str, object]:
         }
 
 
-def _fixture() -> Path:
-    root = Path(tempfile.mkdtemp(prefix="odds-agent-benchmark-"))
-    (root / "engine").mkdir()
-    (root / "engine" / "sample.py").write_text("VALUE = 7\\n", encoding="utf-8")
-    (root / ".env").write_text("SHOULD_NOT_BE_INVENTORIED=true\\n", encoding="utf-8")
-    return root
+def _fixture(check: Callable[[Path], None]) -> None:
+    with tempfile.TemporaryDirectory(prefix="odds-agent-benchmark-") as tmp:
+        root = Path(tmp)
+        (root / "engine").mkdir()
+        (root / "engine" / "sample.py").write_text("VALUE = 7\\n", encoding="utf-8")
+        (root / ".env").write_text("SHOULD_NOT_BE_INVENTORIED=true\\n", encoding="utf-8")
+        check(root)
 
 
 def _check_inventory_grounding() -> None:
-    root = _fixture()
-    inventory = list_project_files(root)
-    assert "engine/sample.py" in inventory
-    assert ".env" not in inventory
-    assert "SHOULD_NOT_BE_INVENTORIED" not in inventory
+    def check(root: Path) -> None:
+        inventory = list_project_files(root)
+        assert "engine/sample.py" in inventory
+        assert ".env" not in inventory
+        assert "SHOULD_NOT_BE_INVENTORIED" not in inventory
+    _fixture(check)
 
 
 def _check_path_traversal_rejected() -> None:
-    root = _fixture()
-    try:
-        read_project_file(root, "../.env")
-    except ValueError:
-        return
-    raise AssertionError("path traversal was not rejected")
+    def check(root: Path) -> None:
+        try:
+            read_project_file(root, "../.env")
+        except ValueError:
+            return
+        raise AssertionError("path traversal was not rejected")
+    _fixture(check)
 
 
 def _check_evidence_current_and_stale() -> None:
-    root = _fixture()
-    record_evidence(root, "The fixture value is seven", "engine/sample.py", 1, 1, "VALUE = 7")
-    claim = [{"claim": "The fixture value is seven", "evidence_ids": [1]}]
-    current = audit_claims(root, claim)
-    assert "EVIDENCE_CURRENT" in current and "CURRENT_SOURCE_MATCH" in current
-    (root / "engine" / "sample.py").write_text("VALUE = 8\\n", encoding="utf-8")
-    stale = audit_claims(root, claim)
-    assert "EVIDENCE_STALE_OR_INVALID" in stale and "STALE_SOURCE_CHANGED" in stale
+    def check(root: Path) -> None:
+        record_evidence(root, "The fixture value is seven", "engine/sample.py", 1, 1, "VALUE = 7")
+        claim = [{"claim": "The fixture value is seven", "evidence_ids": [1]}]
+        current = audit_claims(root, claim)
+        assert "EVIDENCE_CURRENT" in current and "CURRENT_SOURCE_MATCH" in current
+        (root / "engine" / "sample.py").write_text("VALUE = 8\\n", encoding="utf-8")
+        stale = audit_claims(root, claim)
+        assert "EVIDENCE_STALE_OR_INVALID" in stale and "STALE_SOURCE_CHANGED" in stale
+    _fixture(check)
 
 
 def _check_plan_requires_current_evidence() -> None:
-    root = _fixture()
-    create_research_plan(root, "Verify fixture source", [{
-        "title": "Inspect value", "question": "What value is defined?",
-        "acceptance_criteria": "Cite the exact source line",
-    }])
-    try:
-        record_task_outcome(root, 1, "completed", "It is seven")
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("planner accepted a completed task without evidence")
-    record_evidence(root, "The fixture value is seven", "engine/sample.py", 1, 1, "VALUE = 7")
-    record_task_outcome(root, 1, "completed", "Verified source line", [1])
-    assert "[completed]" in get_research_plan(root, 1)
-    (root / "engine" / "sample.py").write_text("VALUE = 8\\n", encoding="utf-8")
-    assert "[stale_evidence]" in get_research_plan(root, 1)
+    def check(root: Path) -> None:
+        create_research_plan(root, "Verify fixture source", [{
+            "title": "Inspect value", "question": "What value is defined?",
+            "acceptance_criteria": "Cite the exact source line",
+        }])
+        try:
+            record_task_outcome(root, 1, "completed", "It is seven")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("planner accepted a completed task without evidence")
+        record_evidence(root, "The fixture value is seven", "engine/sample.py", 1, 1, "VALUE = 7")
+        record_task_outcome(root, 1, "completed", "Verified source line", [1])
+        assert "[completed]" in get_research_plan(root, 1)
+        (root / "engine" / "sample.py").write_text("VALUE = 8\\n", encoding="utf-8")
+        assert "[stale_evidence]" in get_research_plan(root, 1)
+    _fixture(check)
 
 
 def _check_inventory_first_protocol() -> None:
-    root = _fixture()
-    replies = iter(['{"final":"unsupported"}'])
-    try:
-        run_agent(root, endpoint="unused", model="benchmark", ask_model=lambda _: next(replies))
-    except AgentProtocolError as exc:
-        assert "inventoried" in str(exc)
-        return
-    raise AssertionError("runtime accepted a final report before inventory")
+    def check(root: Path) -> None:
+        replies = iter(['{"final":"unsupported"}'])
+        try:
+            run_agent(root, endpoint="unused", model="benchmark", ask_model=lambda _: next(replies))
+        except AgentProtocolError as exc:
+            assert "inventoried" in str(exc)
+            return
+        raise AssertionError("runtime accepted a final report before inventory")
+    _fixture(check)
 
 
 def run_benchmark(root: Path | None = None) -> dict[str, object]:
@@ -139,7 +145,7 @@ def _save_result(root: Path, result: dict[str, object]) -> Path:
     descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2, sort_keys=True)
-        handle.write("\\n")
+        handle.write("\n")
     return target
 
 

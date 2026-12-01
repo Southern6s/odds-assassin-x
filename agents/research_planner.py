@@ -156,6 +156,12 @@ def get_research_plan(root: Path, plan_id: int) -> str:
     lines = [f"PLAN #{plan[0]} created={plan[1]} goal={plan[2]}"]
     for task in tasks:
         status = task[5] or "pending"
+        evidence_ids = json.loads(task[7]) if task[7] else []
+        if status == "completed":
+            try:
+                _current_evidence_ids(root, evidence_ids)
+            except (ValueError, OSError):
+                status = "stale_evidence"
         lines.append(
             f"\nTASK #{task[0]} [{status}] {task[2]}\n"
             f"Question: {task[3]}\nAcceptance: {task[4]}"

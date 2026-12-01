@@ -29,7 +29,7 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run complete unit test suite
         run: python -m unittest discover -s tests -v
-      - name: Collect recent completed BTC and peer candles
+      - name: Collect recent completed BTC candles
         shell: bash
         run: |
           set -euo pipefail
@@ -37,12 +37,12 @@ jobs:
           END_TS="$(date -u +%s)"
           END_TS="$(( END_TS / 60 * 60 ))"
           START_TS="$(( END_TS - 5400 ))"
-          echo "Collecting completed one-minute candles from $START_TS through $END_TS UTC"
+          echo "Collecting completed one-minute BTC candles from $START_TS through $END_TS UTC"
           python -m engine.btc_context_collector \
             --start-ts "$START_TS" \
             --end-ts "$END_TS" \
             --granularity 60 \
-            --products BTC-USD,ETH-USD,SOL-USD,XRP-USD \
+            --products BTC-USD \
             --output data/btc_context_candles.jsonl | tee data/btc_collection_report.json
       - name: Enforce research-only safety and data quality
         run: |
@@ -60,6 +60,8 @@ jobs:
           if not rows:
               raise SystemExit("No completed candles were collected")
           btc_rows = [row for row in rows if row.get("product_id") == "BTC-USD"]
+          if len(btc_rows) != len(rows):
+              raise SystemExit("Non-BTC rows are not allowed in the active research cohort")
           if not btc_rows:
               raise SystemExit("BTC target candles are missing")
           if any(row.get("is_complete") is not True for row in rows):
@@ -67,7 +69,7 @@ jobs:
           print(json.dumps({
               "rows": len(rows),
               "btc_rows": len(btc_rows),
-              "products": sorted({row["product_id"] for row in rows}),
+              "products": ["BTC-USD"],
               "first_close": min(row["timestamp"] for row in rows),
               "last_close": max(row["timestamp"] for row in rows),
               "paper_only": True,

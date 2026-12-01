@@ -38,8 +38,16 @@ def _safe_project_path(root: Path, relative_path: str) -> Path:
     ):
         raise ValueError("path is outside the research source allowlist")
     base = root.resolve()
-    path = (base / candidate).resolve()
-    if base not in path.parents or not path.is_file() or path.is_symlink():
+    lexical_path = base / candidate
+    # Check the unresolved path components: checking is_symlink() only after
+    # resolve() loses evidence that the user-supplied path traversed a symlink.
+    current = base
+    for part in candidate.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("symbolic links are not allowed in research paths")
+    path = lexical_path.resolve()
+    if base not in path.parents or not path.is_file():
         raise ValueError("project file is unavailable or resolves outside the project")
     if path.suffix.lower() not in ALLOWED_SUFFIXES and relative_path not in ALLOWED_ROOT_FILES:
         raise ValueError("file type is not allowed for research")
@@ -107,9 +115,14 @@ def save_research_note(root: Path, note: str) -> str:
     if not isinstance(note, str) or not note.strip() or len(note) > 8_000:
         raise ValueError("note must contain 1–8000 characters")
     base = root.resolve()
-    directory = base / "artifacts" / "agent-notes"
-    directory.mkdir(parents=True, exist_ok=True)
-    resolved_directory = directory.resolve()
+    artifacts_dir = base / "artifacts"
+    notes_dir = artifacts_dir / "agent-notes"
+    # Never create or write through a pre-existing symlink in the output path.
+    for component in (artifacts_dir, notes_dir):
+        if component.is_symlink():
+            raise ValueError("research note output path must not contain symlinks")
+    notes_dir.mkdir(parents=True, exist_ok=True)
+    resolved_directory = notes_dir.resolve()
     if base not in resolved_directory.parents:
         raise ValueError("research note directory resolves outside the project")
     for index in range(1, 100_001):
@@ -142,6 +155,9 @@ def _ask_model(messages: list[dict[str, str]], *, endpoint: str, model: str,
         "temperature": 0.1,
         "max_tokens": 1400,
         "stream": False,
+        # Ollama supports the OpenAI-compatible JSON response format. This
+        # reduces malformed tool calls without treating model output as trusted.
+        "response_format": {"type": "json_object"},
     }
     request = Request(
         endpoint.rstrip("/") + "/chat/completions",
@@ -212,7 +228,7 @@ def run_agent(root: Path, *, endpoint: str, model: str,
     ask = ask_model or (lambda history: _ask_model(
         history, endpoint=endpoint, model=model
     ))
-    for _ in range(max_turns):
+    for turn_index in range(max_turns):
         raw = ask(messages)
         try:
             action = json.loads(raw)
@@ -222,7 +238,12 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             ) from exc
         if not isinstance(action, dict):
             raise AgentProtocolError("model response must be a JSON object")
+        # Enforce the inventory-first rule in code, not just in the prompt.
+        if turn_index == 0 and name != "list_project_files":
+            raise AgentProtocolError("the first tool call must inventory the repository")
         if isinstance(action.get("final"), str):
+            if turn_index == 0:
+                raise AgentProtocolError("the repository must be inventoried before a final report")
             report = action["final"].strip()
             if not report:
                 raise AgentProtocolError("model returned an empty final report")

@@ -58,3 +58,23 @@ HTTP endpoint and supplies repository tools.
 
 This remains a read-only research assistant, not an autonomous code-writing
 agent. Local inference quality and speed depend on the model and hardware.
+
+
+## Research planning and outcome tracking
+
+The runtime also exposes `create_research_plan(goal, tasks)`,
+`get_research_plan(plan_id)`, and
+`record_task_outcome(task_id, outcome, summary, evidence_ids)`.
+
+Plans are bounded to 1–12 tasks. Each task states a research question and
+acceptance criteria. Creating a plan does not execute it or grant permission to
+take actions. Outcomes are append-only (`completed`, `blocked`, or
+`inconclusive`), preserving the history of changing conclusions. A task can
+be marked completed only when it references at least one evidence-memory
+record whose source file still matches its recorded SHA-256. Stale or missing
+source evidence blocks completion. The planner database is local at
+`artifacts/agent-memory/research-plans.sqlite3`.
+
+This layer structures research and makes progress auditable; it does not
+guarantee that a plan is scientifically sound. The agent must still challenge
+assumptions, test alternatives, and report unresolved questions honestly.

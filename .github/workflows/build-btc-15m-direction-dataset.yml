@@ -1,0 +1,97 @@
+name: Build BTC 15-minute direction dataset
+
+on:
+  workflow_dispatch:
+    inputs:
+      collection_run_id:
+        description: "Successful Collect BTC market data workflow run ID"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: btc-15m-direction-dataset-${{ inputs.collection_run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate selected collection run
+        shell: bash
+        env:
+          COLLECTION_RUN_ID: ${{ inputs.collection_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$COLLECTION_RUN_ID" =~ ^[0-9]{1,20}$ ]] || {
+            echo "collection_run_id must be a numeric GitHub Actions run ID" >&2
+            exit 1
+          }
+          run="$(gh run view "$COLLECTION_RUN_ID" --repo "$GITHUB_REPOSITORY" --json name,status,conclusion)"
+          name="$(jq -r '.name' <<< "$run")"
+          status="$(jq -r '.status' <<< "$run")"
+          conclusion="$(jq -r '.conclusion' <<< "$run")"
+          [[ "$name" == "Collect BTC market data" ]] || {
+            echo "Selected run is not the BTC market-data collector" >&2
+            exit 1
+          }
+          [[ "$status" == "completed" && "$conclusion" == "success" ]] || {
+            echo "Selected collection run must have completed successfully" >&2
+            exit 1
+          }
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download BTC candle artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COLLECTION_RUN_ID: ${{ inputs.collection_run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p collected-data
+          gh run download "$COLLECTION_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "btc-market-data-$COLLECTION_RUN_ID" \
+            --dir collected-data
+          test -s collected-data/btc_context_candles.jsonl
+      - name: Build leakage-safe BTC 15-minute directional dataset
+        run: |
+          set -euo pipefail
+          python -m engine.btc_15m_direction_dataset \
+            --input collected-data/btc_context_candles.jsonl \
+            --output btc-15m-direction.jsonl > btc-15m-direction-summary.json
+          test -s btc-15m-direction.jsonl
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summary = json.loads(Path("btc-15m-direction-summary.json").read_text())
+          if summary.get("asset") != "BTC-USD":
+              raise SystemExit("Dataset target must be BTC-USD")
+          if summary.get("kalshi_settlement_equivalence") is not False:
+              raise SystemExit("Generic BTC direction must not be treated as Kalshi settlement")
+          if summary.get("live_trading") is not False or summary.get("paper_only") is not True:
+              raise SystemExit("Paper-only safety invariant failed")
+          if summary.get("samples", 0) < 1:
+              raise SystemExit("No valid BTC 15-minute samples were built")
+          print(json.dumps(summary, indent=2))
+          PY
+      - name: Upload BTC directional research dataset
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-15m-direction-dataset-${{ inputs.collection_run_id }}
+          path: |
+            btc-15m-direction.jsonl
+            btc-15m-direction-summary.json
+          if-no-files-found: error
+          retention-days: 30

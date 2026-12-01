@@ -10,7 +10,7 @@ class IndependentCriticTests(unittest.TestCase):
     def _fixture(self, root):
         (root / "engine").mkdir()
         source = root / "engine" / "sample.py"
-        source.write_text("VALUE = 7\\n", encoding="utf-8")
+        source.write_text("VALUE = 7\n", encoding="utf-8")
         record_evidence(root, "The sample value is seven", "engine/sample.py",
                         1, 1, "VALUE = 7")
         return source
@@ -28,7 +28,7 @@ class IndependentCriticTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = self._fixture(root)
-            source.write_text("VALUE = 8\\n", encoding="utf-8")
+            source.write_text("VALUE = 8\n", encoding="utf-8")
             report = audit_claims(root, [{"claim": "The sample value is seven",
                                            "evidence_ids": [1]}])
             self.assertIn("[EVIDENCE_STALE_OR_INVALID]", report)

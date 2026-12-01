@@ -39,8 +39,8 @@ def _fixture(check: Callable[[Path], None]) -> None:
     with tempfile.TemporaryDirectory(prefix="odds-agent-benchmark-") as tmp:
         root = Path(tmp)
         (root / "engine").mkdir()
-        (root / "engine" / "sample.py").write_text("VALUE = 7\\n", encoding="utf-8")
-        (root / ".env").write_text("SHOULD_NOT_BE_INVENTORIED=true\\n", encoding="utf-8")
+        (root / "engine" / "sample.py").write_text("VALUE = 7\n", encoding="utf-8")
+        (root / ".env").write_text("SHOULD_NOT_BE_INVENTORIED=true\n", encoding="utf-8")
         check(root)
 
 
@@ -69,7 +69,7 @@ def _check_evidence_current_and_stale() -> None:
         claim = [{"claim": "The fixture value is seven", "evidence_ids": [1]}]
         current = audit_claims(root, claim)
         assert "EVIDENCE_CURRENT" in current and "CURRENT_SOURCE_MATCH" in current
-        (root / "engine" / "sample.py").write_text("VALUE = 8\\n", encoding="utf-8")
+        (root / "engine" / "sample.py").write_text("VALUE = 8\n", encoding="utf-8")
         stale = audit_claims(root, claim)
         assert "EVIDENCE_STALE_OR_INVALID" in stale and "STALE_SOURCE_CHANGED" in stale
     _fixture(check)
@@ -90,7 +90,7 @@ def _check_plan_requires_current_evidence() -> None:
         record_evidence(root, "The fixture value is seven", "engine/sample.py", 1, 1, "VALUE = 7")
         record_task_outcome(root, 1, "completed", "Verified source line", [1])
         assert "[completed]" in get_research_plan(root, 1)
-        (root / "engine" / "sample.py").write_text("VALUE = 8\\n", encoding="utf-8")
+        (root / "engine" / "sample.py").write_text("VALUE = 8\n", encoding="utf-8")
         assert "[stale_evidence]" in get_research_plan(root, 1)
     _fixture(check)
 

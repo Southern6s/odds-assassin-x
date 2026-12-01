@@ -90,7 +90,7 @@ class ForecastLedgerTests(unittest.TestCase):
         report = self.ledger.evaluate(min_regime_observations=20)
         item = report["leaderboard"][0]
         self.assertEqual(item["all_forecasts"]["observations"], 25)
-        self.assertEqual(item["all_forecasts"]["brier"], 0.04)
+        self.assertAlmostEqual(item["all_forecasts"]["brier"], 0.04, places=12)
         self.assertEqual(item["market_quote_matched"]["model"]["observations"], 25)
         self.assertEqual(item["regime_scores"]["high_vol"]["observations"], 20)
         self.assertNotIn("low_vol", item["regime_scores"])
@@ -100,7 +100,7 @@ class ForecastLedgerTests(unittest.TestCase):
 
     def test_requires_timezone_aware_timestamps(self):
         with self.assertRaisesRegex(ValueError, "timezone"):
-            self.record_forecast(
+            self.ledger.record_forecast(
                 market_ticker="BTC15M-X", forecast_at="2026-11-01T12:00:00",
                 model_id="m", model_version="v1", probability_yes=0.5,
                 data_snapshot_id="s", feature_schema_version="v1",

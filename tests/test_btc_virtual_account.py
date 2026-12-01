@@ -101,6 +101,24 @@ class BtcVirtualAccountTests(unittest.TestCase):
         self.assertAlmostEqual(full["equity_estimate"], 100.7)
         self.assertAlmostEqual(full["unrealized_net_pnl_estimate"], 0.7)
 
+    def test_zero_bid_depth_is_unmarked_not_an_exception(self):
+        self.account.apply_event(self.buy())
+        report = self.account.snapshot({"BTC-15M-A":{"yes":{"bid":0.30,"bid_size":0}}})
+        self.assertIsNone(report["equity_estimate"])
+        self.assertFalse(report["mark_coverage_complete"])
+
+    def test_sell_fee_cannot_create_negative_cash(self):
+        self.account.apply_event(self.buy())
+        with self.assertRaisesRegex(ValueError, "sell-side fee"):
+            self.account.apply_event(self.sell(qty=1, price=0.0, fee=200.0))
+
+    def test_settlement_fee_cannot_create_negative_cash(self):
+        self.account.apply_event(self.buy())
+        with self.assertRaisesRegex(ValueError, "borrowing"):
+            self.account.apply_event(event(
+                "settle-expensive","SETTLEMENT","2026-12-01T12:15:00Z","BTC-15M-A",
+                {"outcome":"no","fee_per_contract":20.0}))
+
     def test_projection_returns_account_snapshot(self):
         report = project_virtual_account([self.buy(), self.sell()], starting_bankroll=100,
             config=VirtualAccountConfig(30,60,10,20),

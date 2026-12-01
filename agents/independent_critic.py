@@ -42,7 +42,7 @@ def audit_claims(root: Path, claims: list[dict[str, Any]]) -> str:
     if db_path.is_symlink():
         raise ValueError("evidence database must not be a symlink")
     if not db_path.is_file():
-        return "\\n".join(f"[UNVERIFIED] {claim}: evidence database unavailable"
+        return "\n".join(f"[UNVERIFIED] {claim}: evidence database unavailable"
                            for claim, _ in normalized)
 
     requested = sorted({evidence_id for _, ids in normalized for evidence_id in ids})
@@ -71,7 +71,7 @@ def audit_claims(root: Path, claims: list[dict[str, Any]]) -> str:
                 raw = path.read_bytes()
                 current_hash = hashlib.sha256(raw).hexdigest()
                 lines = raw.decode("utf-8", errors="replace").splitlines()
-                selected = "\\n".join(lines[start - 1:end]) if start >= 1 and end >= start else ""
+                selected = "\n".join(lines[start - 1:end]) if start >= 1 and end >= start else ""
                 if current_hash != recorded_hash:
                     status = "STALE_SOURCE_CHANGED"
                 elif excerpt not in selected:
@@ -90,5 +90,5 @@ def audit_claims(root: Path, claims: list[dict[str, Any]]) -> str:
             verdict = "EVIDENCE_STALE_OR_INVALID"
         else:
             verdict = "UNVERIFIED"
-        report.append(f"[{verdict}] {claim}\\n" + "; ".join(details))
-    return "\\n\\n".join(report)
+        report.append(f"[{verdict}] {claim}\n" + "; ".join(details))
+    return "\n\n".join(report)

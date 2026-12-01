@@ -1,6 +1,8 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from agents.evidence_memory import record_evidence, search_evidence
 
@@ -20,6 +22,28 @@ class EvidenceMemoryTests(unittest.TestCase):
             found = search_evidence(root, "edge calculation")
             self.assertIn("[CURRENT]", found)
             self.assertIn("engine/example.py:1-2", found)
+
+    def test_connections_are_closed_after_record_and_search(self):
+        real_connect = sqlite3.connect
+        opened = []
+
+        def tracking_connect(*args, **kwargs):
+            connection = real_connect(*args, **kwargs)
+            opened.append(connection)
+            return connection
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "engine").mkdir()
+            (root / "engine" / "sample.py").write_text("VALUE = 7\n", encoding="utf-8")
+            with patch("agents.evidence_memory.sqlite3.connect", side_effect=tracking_connect):
+                record_evidence(root, "Sample value", "engine/sample.py", 1, 1, "VALUE = 7")
+                search_evidence(root, "Sample value")
+
+        self.assertEqual(len(opened), 2)
+        for connection in opened:
+            with self.assertRaises(sqlite3.ProgrammingError):
+                connection.execute("SELECT 1")
 
     def test_rejects_excerpt_that_does_not_match_cited_lines(self):
         with tempfile.TemporaryDirectory() as tmp:

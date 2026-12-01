@@ -1,21 +1,25 @@
 # BTC 15-minute point-in-time dataset
 
-This module creates a research dataset for the **BTC spot return** over an exact
-15-minute horizon. It is deliberately not a Kalshi contract label. Kalshi
-contracts may use specific reference sources, strike definitions, rounding,
-and settlement rules; those must be mapped and validated separately.
+This module creates a research dataset for the **BTC spot return** over an
+exact nominal 15-minute horizon. It is deliberately not a Kalshi contract
+label. Kalshi contracts may use specific reference sources, strike definitions,
+rounding, and settlement rules; those must be mapped and validated separately.
 
-## Data contract
+## Point-in-time availability contract
 
-- Input candles use UTC ISO-8601 close timestamps and completed OHLCV bars.
-- A forecast row requires a candle exactly at the forecast cutoff.
-- The target requires a candle exactly 900 seconds after that cutoff.
-- Features are built only from candles with close timestamps at or before the
-  forecast cutoff. Future candles are read only for the offline target.
-- Incomplete history, stale inputs, and missing exact timestamps are recorded
-  as explicit abstentions; no interpolation or forward filling occurs.
-- target_up is 1 only when the future BTC spot close is strictly higher.
-  Flat outcomes are labeled 0 and are also identified by target_direction.
+- Candle `timestamp` is its completed-bar close time.
+- Collector `available_at` is recorded after the Coinbase response arrives;
+  it is not backdated to the candle close or request start.
+- A feature candle is eligible only when both its close timestamp and its
+  recorded `available_at` are at or before the actual `forecast_at`.
+- Legacy/backfilled rows without `available_at` are excluded from
+  point-in-time forecasts. They may be used for clearly labeled exploratory
+  research, but not treated as historically available observations.
+- The feature anchor is the latest eligible candle. The target is the exact
+  horizon candle after that anchor. The report also records the actual
+  forecast-to-target duration, which can be slightly shorter than 900 seconds.
+- Missing, stale, or insufficient inputs are explicit abstentions. No
+  interpolation or forward filling occurs.
 
 ## Usage
 
@@ -30,8 +34,8 @@ report = build_btc_horizon_dataset(
 )
 ```
 
-The output is suitable for BTC spot-horizon feature research and later
-chronological validation. Do not score it as Kalshi contract accuracy or
-tradable edge. A separate contract adapter must bind exact ticker, rules,
-reference price, event window, and authoritative settlement label before
-Kalshi evaluation. All use remains paper-only; live trading is disabled.
+The output is suitable for BTC spot-horizon feature research and chronological
+validation. Do not score it as Kalshi contract accuracy or tradable edge. A
+separate contract adapter must bind exact ticker, rules, reference price, event
+window, and authoritative settlement label before Kalshi evaluation. All use
+remains paper-only; live trading is disabled.

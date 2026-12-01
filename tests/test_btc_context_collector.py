@@ -58,7 +58,7 @@ class CoinbaseCollectorTests(unittest.TestCase):
                 "BTC-USD", start_ts=0, end_ts=60, granularity=60
             )
 
-    def test_collector_skips_incomplete_candles_and_writes_metadata(self):
+    def test_collector_skips_incomplete_candles_and_records_availability(self):
         class StubClient:
             def get_candles(self, product_id, **kwargs):
                 return [
@@ -97,6 +97,12 @@ class CoinbaseCollectorTests(unittest.TestCase):
         self.assertTrue(records[0]["is_complete"])
         self.assertTrue(records[0]["paper_only"])
         self.assertEqual(records[0]["product_id"], "BTC-USD")
+        self.assertIn("available_at", records[0])
+        self.assertEqual(records[0]["availability_source"], "collector_response_received_at")
+        self.assertGreaterEqual(
+            datetime.fromisoformat(records[0]["available_at"]),
+            datetime.fromisoformat(records[0]["timestamp"]),
+        )
 
     def test_chunks_requests_at_or_below_300_candles(self):
         calls = []

@@ -1,8 +1,8 @@
-"""Leakage-safe BTC horizon dataset builder for offline research.
+"""Availability-aware BTC horizon dataset builder for offline research.
 
-This creates a BTC spot-return target, NOT a Kalshi contract settlement label.
-Features use completed candles at/before each decision cutoff; the future candle
-is read only to create the offline target. No network access or order placement.
+A candle's market timestamp is not proof that it was known at that time.
+Features are eligible only when their recorded available_at is <= forecast_at.
+Future candles are read only to create offline targets.
 """
 from __future__ import annotations
 
@@ -46,12 +46,13 @@ def build_btc_horizon_dataset(
     volatility_window: int = 20,
     volume_window: int = 20,
 ) -> dict[str, Any]:
-    """Build point-in-time BTC return rows and report every abstention.
+    """Build an availability-aware spot-return dataset.
 
-    Candle timestamps are completed-bar close times. A row requires an exact
-    candle at the decision cutoff and another exactly one horizon later.
-    target_up means the future BTC spot close is strictly above the cutoff
-    close; flat is NO. The future candle never enters feature calculation.
+    forecast_at is the actual decision time. The feature anchor is the latest
+    completed candle both timestamped and recorded as available by forecast_at.
+    The target is measured from that anchor to its exact horizon candle; the
+    actual forecast-to-target duration is also recorded. Missing availability
+    metadata is an explicit abstention, never silently assumed point-in-time.
     """
     if isinstance(horizon_seconds, bool) or not isinstance(horizon_seconds, int) or horizon_seconds < 1:
         raise ValueError("horizon_seconds must be a positive integer")
@@ -60,12 +61,18 @@ def build_btc_horizon_dataset(
 
     history = [dict(item) for item in candles]
     by_time: dict[datetime, dict[str, Any]] = {}
+    available_by_time: dict[datetime, datetime | None] = {}
     for candle in history:
         stamp = _utc(candle.get("timestamp"), "candle timestamp")
         if stamp in by_time:
             raise ValueError("duplicate candle timestamps are not allowed")
         by_time[stamp] = candle
-    ordered = [by_time[key] for key in sorted(by_time)]
+        raw_available = candle.get("available_at")
+        available = _utc(raw_available, "available_at") if raw_available else None
+        if available is not None and available < stamp:
+            raise ValueError("available_at cannot precede candle close timestamp")
+        available_by_time[stamp] = available
+    ordered_times = sorted(by_time)
     close_by_time = {stamp: _positive_close(candle) for stamp, candle in by_time.items()}
 
     cutoffs = [_utc(value, "forecast_at") for value in forecast_times]
@@ -76,51 +83,66 @@ def build_btc_horizon_dataset(
     rows: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     for cutoff in cutoffs:
-        current_close = close_by_time.get(cutoff)
-        if current_close is None:
-            skipped.append({"forecast_at": cutoff.isoformat(), "reason": "no_exact_cutoff_candle"})
+        point_in_time_times = [
+            stamp for stamp in ordered_times
+            if stamp <= cutoff
+            and available_by_time[stamp] is not None
+            and available_by_time[stamp] <= cutoff
+        ]
+        if not point_in_time_times:
+            skipped.append({"forecast_at": cutoff.isoformat(), "reason": "no_verified_available_features"})
             continue
-        future_at = cutoff + timedelta(seconds=horizon_seconds)
-        future_close = close_by_time.get(future_at)
+        anchor_at = point_in_time_times[-1]
+        age = (cutoff - anchor_at).total_seconds()
+        if age > max_feature_age_seconds:
+            skipped.append({"forecast_at": cutoff.isoformat(), "reason": "stale_or_missing_btc_features"})
+            continue
+
+        target_at = anchor_at + timedelta(seconds=horizon_seconds)
+        if target_at <= cutoff:
+            skipped.append({"forecast_at": cutoff.isoformat(), "reason": "target_not_after_forecast_time"})
+            continue
+        future_close = close_by_time.get(target_at)
         if future_close is None:
             skipped.append({"forecast_at": cutoff.isoformat(), "reason": "no_exact_horizon_candle"})
             continue
 
+        eligible_candles = [by_time[stamp] for stamp in point_in_time_times]
         features = build_crypto_ohlcv_features(
-            ordered,
+            eligible_candles,
             as_of=cutoff,
             return_windows=return_windows,
             volatility_window=volatility_window,
             volume_window=volume_window,
         )
-        latest_raw = features["feature_crypto_latest_candle_at"]
-        latest_at = _utc(latest_raw, "latest candle") if latest_raw else None
-        age = (cutoff - latest_at).total_seconds() if latest_at else None
-        if age is None or age > max_feature_age_seconds:
-            skipped.append({"forecast_at": cutoff.isoformat(), "reason": "stale_or_missing_btc_features"})
-            continue
         if features["feature_crypto_status"] != "ready_for_research":
             skipped.append({"forecast_at": cutoff.isoformat(), "reason": "insufficient_feature_history"})
             continue
 
+        current_close = close_by_time[anchor_at]
         target_return = future_close / current_close - 1.0
         rows.append({
             "asset": "BTC-USD",
             "forecast_at": cutoff.isoformat(),
-            "target_at": future_at.isoformat(),
+            "feature_anchor_at": anchor_at.isoformat(),
+            "feature_available_at": available_by_time[anchor_at].isoformat(),
+            "target_at": target_at.isoformat(),
             "horizon_seconds": horizon_seconds,
-            "spot_close_at_forecast": current_close,
+            "actual_forecast_to_target_seconds": (target_at - cutoff).total_seconds(),
+            "spot_close_at_forecast_anchor": current_close,
             "spot_close_at_target": future_close,
             "target_return": target_return,
             "target_up": int(target_return > 0.0),
             "target_direction": "up" if target_return > 0 else ("down" if target_return < 0 else "flat"),
             "feature_age_seconds": age,
+            "availability_verified": True,
             **features,
         })
 
     return {
         "dataset": "btc_spot_horizon_research",
-        "target_definition": "BTC-USD spot close return over exact horizon; target_up is 1 only for strictly positive return",
+        "target_definition": "BTC-USD spot close return from latest verified available feature anchor to exact horizon candle; target_up is 1 only for strictly positive return",
+        "availability_policy": "features require available_at <= forecast_at; missing availability metadata abstains",
         "rows": rows,
         "skipped": skipped,
         "row_count": len(rows),

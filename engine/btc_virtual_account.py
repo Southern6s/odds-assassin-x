@@ -163,6 +163,8 @@ class VirtualAccount:
         if position is None or quantity > position.contracts:
             raise ValueError("sell quantity exceeds independently held position")
         proceeds = quantity * price - fee
+        if proceeds < 0 and self.cash + proceeds < -1e-9:
+            raise ValueError("insufficient virtual cash to cover sell-side fee")
         basis = quantity * position.average_cost_per_contract
         pnl = proceeds - basis
         self.cash += proceeds
@@ -182,6 +184,16 @@ class VirtualAccount:
         if outcome not in ("yes", "no"):
             raise ValueError("settlement outcome must be authoritative yes or no")
         fee_per_contract = _number(payload.get("fee_per_contract", 0.0), "fee_per_contract")
+        matching = [position for key, position in self.positions.items() if key[0] == ticker]
+        if not matching:
+            raise ValueError("no open position exists for this market settlement")
+        total_net_payout = sum(
+            position.contracts * (1.0 if position.side == outcome else 0.0)
+            - position.contracts * fee_per_contract
+            for position in matching
+        )
+        if self.cash + total_net_payout < -1e-9:
+            raise ValueError("settlement fees would require borrowing; settlement rejected")
         settled = []
         for key, position in list(self.positions.items()):
             if key[0] != ticker:
@@ -196,8 +208,6 @@ class VirtualAccount:
             settled.append({"side": position.side, "contracts": position.contracts,
                             "payout": payout, "realized_net_pnl": pnl})
             del self.positions[key]
-        if not settled:
-            raise ValueError("no open position exists for this market settlement")
         self._settlements += 1
         return {"settled_positions": settled, "cash": self.cash,
                 "realized_net_pnl": sum(item["realized_net_pnl"] for item in settled),
@@ -213,7 +223,16 @@ class VirtualAccount:
             quote = market.get(side, {}) if isinstance(market, Mapping) else {}
             bid = quote.get("bid") if isinstance(quote, Mapping) else None
             size = quote.get("bid_size") if isinstance(quote, Mapping) else None
-            if bid is None or size is None or _contracts(size) < position.contracts:
+            if bid is None or size is None:
+                unmarked.append({"market_ticker": ticker, "side": side, "contracts": position.contracts})
+                position_rows.append({"market_ticker": ticker, "side": side,
+                                      "contracts": position.contracts,
+                                      "average_cost_per_contract": position.average_cost_per_contract,
+                                      "mark_status": "INSUFFICIENT_EXECUTABLE_BID_DEPTH"})
+                continue
+            if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+                raise ValueError("bid_size must be a nonnegative integer")
+            if size < position.contracts:
                 unmarked.append({"market_ticker": ticker, "side": side, "contracts": position.contracts})
                 position_rows.append({"market_ticker": ticker, "side": side,
                                       "contracts": position.contracts,

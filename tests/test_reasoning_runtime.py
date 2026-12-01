@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from agents.reasoning_runtime import (
-    AgentProtocolError, list_project_files, read_project_file, run_agent,
+    AgentProtocolError, list_project_files, read_project_file, read_project_files, run_agent,
 )
 
 
@@ -38,6 +38,19 @@ class ReasoningRuntimeTests(unittest.TestCase):
             self.assertIn("engine/depth_collector.py", inventory)
             self.assertNotIn(".env", inventory)
             self.assertNotIn("private.json", inventory)
+
+    def test_batch_reads_multiple_files_with_explicit_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "engine").mkdir()
+            (root / "engine" / "one.py").write_text("ONE")
+            (root / "tests").mkdir()
+            (root / "tests" / "two.py").write_text("TWO")
+            output = read_project_files(root, ["engine/one.py", "tests/two.py"])
+            self.assertIn("ONE", output)
+            self.assertIn("TWO", output)
+            with self.assertRaises(ValueError):
+                read_project_files(root, ["engine/one.py"] * 6)
 
     def test_path_traversal_and_unapproved_directory_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

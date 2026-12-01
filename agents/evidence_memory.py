@@ -7,6 +7,7 @@ or missing sources as stale rather than presenting old evidence as current.
 """
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import sqlite3
 from pathlib import Path
@@ -38,22 +39,26 @@ def _database_path(root: Path) -> Path:
 
 def _connect(root: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(_database_path(root), timeout=10)
-    connection.execute("""
-        CREATE TABLE IF NOT EXISTS evidence (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            claim TEXT NOT NULL,
-            source_path TEXT NOT NULL,
-            line_start INTEGER NOT NULL,
-            line_end INTEGER NOT NULL,
-            excerpt TEXT NOT NULL,
-            source_sha256 TEXT NOT NULL
-        )
-    """)
-    connection.execute("""
-        CREATE INDEX IF NOT EXISTS evidence_source_idx
-        ON evidence(source_path, id)
-    """)
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS evidence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                claim TEXT NOT NULL,
+                source_path TEXT NOT NULL,
+                line_start INTEGER NOT NULL,
+                line_end INTEGER NOT NULL,
+                excerpt TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL
+            )
+        """)
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS evidence_source_idx
+            ON evidence(source_path, id)
+        """)
+    except Exception:
+        connection.close()
+        raise
     return connection
 
 
@@ -76,14 +81,15 @@ def record_evidence(root: Path, claim: str, source_path: str,
     if excerpt.strip() not in selected:
         raise ValueError("excerpt does not exactly occur within the cited line range")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    with _connect(root) as connection:
-        cursor = connection.execute(
-            """INSERT INTO evidence
-               (claim, source_path, line_start, line_end, excerpt, source_sha256)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (claim.strip(), source_path, line_start, line_end, excerpt.strip(), digest),
-        )
-        record_id = cursor.lastrowid
+    with closing(_connect(root)) as connection:
+        with connection:
+            cursor = connection.execute(
+                """INSERT INTO evidence
+                   (claim, source_path, line_start, line_end, excerpt, source_sha256)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (claim.strip(), source_path, line_start, line_end, excerpt.strip(), digest),
+            )
+            record_id = cursor.lastrowid
     return f"Recorded evidence #{record_id}: {source_path}:{line_start}-{line_end} (SHA-256 {digest})"
 
 
@@ -92,7 +98,7 @@ def search_evidence(root: Path, query: str) -> str:
     if not isinstance(query, str) or not query.strip() or len(query) > 300:
         raise ValueError("query must contain 1–300 characters")
     needle = query.strip().lower()
-    with _connect(root) as connection:
+    with closing(_connect(root)) as connection:
         rows = connection.execute(
             """SELECT id, created_at, claim, source_path, line_start, line_end,
                       excerpt, source_sha256

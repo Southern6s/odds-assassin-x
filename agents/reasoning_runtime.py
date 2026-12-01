@@ -143,6 +143,7 @@ def available_tools(root: Path) -> dict[str, Callable[..., str]]:
     from agents.research_planner import (
         create_research_plan, get_research_plan, record_task_outcome,
     )
+    from agents.independent_critic import audit_claims
 
     return {
         "list_project_files": lambda: list_project_files(root),
@@ -157,6 +158,7 @@ def available_tools(root: Path) -> dict[str, Callable[..., str]]:
         "get_research_plan": lambda plan_id: get_research_plan(root, plan_id),
         "record_task_outcome": lambda task_id, outcome, summary, evidence_ids=None:
             record_task_outcome(root, task_id, outcome, summary, evidence_ids),
+        "audit_claims": lambda claims: audit_claims(root, claims),
     }
 
 
@@ -282,7 +284,8 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             {"query"} if name == "search_evidence" else
             {"goal", "tasks"} if name == "create_research_plan" else
             {"plan_id"} if name == "get_research_plan" else
-            {"task_id", "outcome", "summary", "evidence_ids"} if name == "record_task_outcome" else set()
+            {"task_id", "outcome", "summary", "evidence_ids"} if name == "record_task_outcome" else
+            {"claims"} if name == "audit_claims" else set()
         )
         if set(arguments) - allowed_arguments:
             raise AgentProtocolError("unexpected tool arguments")

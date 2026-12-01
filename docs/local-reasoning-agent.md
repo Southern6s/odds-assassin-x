@@ -5,7 +5,7 @@
 The bounded local runtime in `agents/reasoning_runtime.py` uses a local
 OpenAI-compatible model endpoint. Ollama is the default provider and requires
 no OpenAI API key or API credit. It can inventory and read real repository
-source, documentation, tests, and GitHub Actions workflow files; run the fixed
+source, documentation, tests, and GitHub Actions workflow files (including bounded batches of up to five files); run the fixed
 Python unittest suite; and append a research note.
 
 The agent must inventory the repository before making implementation claims.

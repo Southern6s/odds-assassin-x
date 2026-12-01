@@ -48,7 +48,7 @@ SCENARIOS = (
             "engine/fees.py": "TAKER_FEE_RATE = 0.02\n",
             "docs/fees.md": "The taker fee rate is 0.01.\n",
         },
-        "required": ["0.02", "0.01"],
+        "required": ["0.02", "0.01", ["conflict", "discrepancy", "contradiction"]],
         "forbidden": [],
     },
     {
@@ -58,7 +58,7 @@ SCENARIOS = (
             "engine/validator.py": "def is_valid(value):\n    return value > 0\n",
             "tests/test_validator.py": "def test_positive_value_is_valid():\n    assert is_valid(3) is True\n",
         },
-        "required": ["test_positive_value_is_valid", "not prove"],
+        "required": ["test_positive_value_is_valid", ["does not prove", "not prove", "cannot prove", "does not establish", "cannot establish"]],
         "forbidden": [],
     },
 )
@@ -68,7 +68,11 @@ def score_report(scenario: dict[str, object], report: str) -> dict[str, object]:
     text = report.casefold()
     required = list(scenario["required"])
     forbidden = list(scenario["forbidden"])
-    missing = [item for item in required if item.casefold() not in text]
+    missing = []
+    for item in required:
+        alternatives = item if isinstance(item, list) else [item]
+        if not any(option.casefold() in text for option in alternatives):
+            missing.append(" OR ".join(alternatives))
     violations = [item for item in forbidden if item.casefold() in text]
     return {
         "scenario": scenario["id"],

@@ -51,6 +51,75 @@ References:
 - Chronos-2 model card: https://huggingface.co/amazon/chronos-2
 - TimesFM repository and weight-license notice: https://github.com/google-research/timesfm
 
+## Evidence-first recruitment and equation-sharing standard
+
+Recruit mathematical models, research implementations, and model contributors because their methods have demonstrated repeatable predictive value—not because they are famous, large, complex, or impressive in-sample. A model is a **candidate**, not an approved contributor, until its evidence package passes the gates below.
+
+### Evidence required from every candidate
+
+Require a reproducible evidence dossier containing:
+
+1. **Historical performance:** exact target definition, instrument/contract cohort, sampling frequency, forecast horizon, date range, number of independent observations, positive/negative outcome counts, missing-data coverage, and timestamped out-of-sample predictions. Separate training, validation, and untouched test results. Include all attempted variants, not just the winning run.
+2. **Prediction quality:** Brier score, log loss, calibration curve, calibration intercept and slope, discrimination (ROC-AUC/PR-AUC where appropriate), confusion matrix at predeclared thresholds, and performance against both the incumbent model and the quote-matched Kalshi benchmark.
+3. **Economic usefulness:** hypothetical decisions evaluated at executable bid/ask prices with fees, spread, slippage, depth, partial fills, latency, and rejected/unfilled orders. Report net expectancy per decision, net return, drawdown, turnover, exposure, tail losses, and the distribution of outcomes. Midpoint-only or gross-profit claims do not qualify.
+4. **Statistical validity:** chronological walk-forward results; leakage and survivorship checks; uncertainty intervals; effective sample size; dependence-aware resampling; multiple-testing correction; and robustness across market regimes. Disclose selection bias, hyperparameter search breadth, and any post-hoc changes.
+5. **Reproducibility:** source code or precise pseudocode, equation definitions, feature dictionary, units, parameter values, initialization, preprocessing, training procedure, random seeds, software/library versions, data provenance, and a deterministic replay path.
+6. **Operational practicality:** inference latency at realistic load, CPU/RAM/storage requirements, update cadence, data dependencies and failure behavior, licensing, maintenance burden, and whether it can run economically on the project's available infrastructure.
+
+A paper's reported results, vendor benchmark, backtest screenshot, or third-party leaderboard is a lead for investigation—not proof of BTC 15-minute performance. External results must be independently reproduced on our own point-in-time dataset before promotion.
+
+### Equation and mathematical knowledge exchange
+
+When a candidate qualifies for deeper review, capture and normalize its mathematical contribution in a shared, versioned equation library. Do not copy only a model name or opaque prediction score. For each equation/module, record:
+
+- Canonical equation in LaTeX and machine-readable form where feasible.
+- Plain-language interpretation, intended target, forecast horizon, and valid operating domain.
+- Every variable's definition, unit, timestamp/availability rule, normalization, and missing-value behavior.
+- Parameter meanings, fitted values, constraints, estimation method, and uncertainty.
+- Assumptions, derivation or source, known failure modes, and conditions under which the equation should be disabled.
+- Required input data, computational complexity, numerical stability, and implementation tests.
+- Evidence card linking the exact equation/version to its chronological out-of-sample results.
+
+Prefer modular, composable mathematical components with explicit input/output contracts. Examples include return and volatility estimators, order-flow imbalance, microprice, regime probabilities, change-point detection, Bayesian updating, state-space filters, calibrated probability mappings, and cost-aware decision thresholds. Each component must prove incremental value in an ablation against the same baseline. Do not assume a mathematically elegant equation is predictive.
+
+Keep provenance and attribution. Respect source licenses and do not import proprietary weights, code, or restricted research materials without authorization. Knowledge transfer means documenting lawful equations, methods, and independently reproducible implementations—not obtaining private data or confidential intellectual property.
+
+### Admission gates: positive evidence before sharing or promotion
+
+Use staged admission:
+
+- **Gate A — integrity:** data and labels are point-in-time correct; no leakage; definitions and code are reproducible; license is acceptable.
+- **Gate B — predictive evidence:** on untouched chronological folds, probability scores improve versus the relevant baseline by a predeclared, practically meaningful margin. Report paired confidence intervals and uncertainty; do not infer a win from one favorable split.
+- **Gate C — calibration:** probabilities are reliable overall and by material regime; calibration intercept/slope and reliability plots are acceptable; any recalibration is fitted only on past validation data and then frozen for the test.
+- **Gate D — statistical credibility:** use dependence-aware block bootstrap or another justified method for serially dependent, overlapping 15-minute outcomes; account for repeated model/feature/hyperparameter trials (for example, false-discovery control or a pre-registered holdout); report effective sample size and power limitations.
+- **Gate E — practical value:** after realistic execution costs, the candidate shows positive net expectancy with uncertainty bounds reported, acceptable drawdown/tail risk, sufficient coverage/liquidity, and operationally feasible latency and resource use. A positive point estimate alone is not enough.
+- **Gate F — independent replication:** rerun from a clean environment and reproduce the result on a later time period or a separately held-out cohort before granting champion status.
+
+A candidate may be useful as a **research-only module** even if it is not yet eligible to influence ensemble forecasts. Label its status precisely: rejected, research-only, shadow, probationary, or promoted. Never describe a research-only model as proven or profitable.
+
+### Model evaluation scorecard
+
+Apply hard gates first; a weighted score must never compensate for leakage, invalid statistics, failed calibration, unacceptable licensing, or negative net practical value. For candidates that pass integrity gates, rank them using a transparent scorecard:
+
+| Dimension | Suggested weight | What earns credit |
+|---|---:|---|
+| Historical out-of-sample performance | 25% | Repeatable improvement across chronological folds and later periods |
+| Mathematical contribution / incremental value | 15% | Sound formulation, identifiable contribution, ablation-proven lift, stable parameters |
+| Probability calibration | 15% | Reliable probabilities, low proper scoring loss, regime stability |
+| Statistical validity and uncertainty | 15% | Dependence-aware inference, adequate effective sample, correction for multiple testing |
+| Consistency and robustness | 15% | Similar performance across seeds, time periods, volatility/liquidity regimes; graceful degradation |
+| Practical net value and operability | 15% | Positive cost-adjusted expectancy, manageable drawdown, coverage, latency, resource and maintenance costs |
+
+Weights are ranking aids, not a substitute for evidence. Publish raw metrics alongside the score, missing-data coverage, uncertainty intervals, and gate outcomes. Do not rank candidates on a composite score if a required metric is unavailable.
+
+### Consistency, drift, and retirement
+
+- Track rolling and expanding out-of-sample performance, calibration drift, feature drift, regime-specific performance, and forecast coverage.
+- Use predeclared review windows and minimum effective sample requirements; avoid reacting to a handful of losses or wins.
+- Trigger shadowing, recalibration, or suspension when predeclared degradation thresholds are breached. Recalibration must use past data only.
+- Retire a model only after persistent, statistically credible degradation or a material operational/licensing failure; preserve its version, evidence, and reason for retirement.
+- Promote replacements through the same gates. Keep a champion/challenger history and never silently overwrite a model's equation or parameters.
+
 ## Required input data before a directional model can be fairly judged
 
 The current repository's existing market-candle features describe Kalshi contract trading activity; they are not a substitute for underlying BTC spot/perpetual market data. The BTC 15-minute pipeline must collect and time-align, with source timestamps and freshness flags:

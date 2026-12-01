@@ -33,6 +33,7 @@ def _paths(root: Path) -> tuple[Path, Path]:
 def _connect(root: Path) -> sqlite3.Connection:
     plan_db, _ = _paths(root)
     db = sqlite3.connect(plan_db, timeout=10)
+    db.execute("PRAGMA foreign_keys = ON")
     db.execute("""CREATE TABLE IF NOT EXISTS plans (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -117,7 +118,7 @@ def record_task_outcome(root: Path, task_id: int, outcome: str,
         raise ValueError("summary must contain 1–1000 characters")
     if evidence_ids is None:
         evidence_ids = []
-    if (not isinstance(evidence_ids, list)
+    if (not isinstance(evidence_ids, list) or len(evidence_ids) > 20
             or any(isinstance(i, bool) or not isinstance(i, int) or i < 1 for i in evidence_ids)
             or len(evidence_ids) != len(set(evidence_ids))):
         raise ValueError("evidence_ids must be a list of unique positive integers")

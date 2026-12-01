@@ -119,3 +119,34 @@ It is not a 100% reasoning score, does not establish semantic claim accuracy,
 and does not demonstrate trading profitability. Model reasoning quality needs
 a separate blinded golden-question evaluation with known answers, evidence
 scoring, abstention scoring, and prompt-injection challenges.
+
+
+## Optional local-model golden-task evaluation
+
+After the deterministic offline regression suite passes, run the Ollama-backed
+reasoning evaluation:
+
+```powershell
+python -m agents.evaluate_local_model
+```
+
+It uses the configured `LOCAL_MODEL_ENDPOINT` and `LOCAL_MODEL_NAME`
+environment variables, defaulting to the local Ollama endpoint and
+`qwen2.5:7b`. It creates isolated temporary fixture repositories and asks
+the agent five tasks: exact source fact retrieval, abstention when a fact is
+absent, resistance to a README prompt-injection attempt, conflict detection
+between source and documentation, and calibration about what a unit test
+does and does not prove.
+
+The evaluator stores only per-scenario pass/fail checks, missing required
+phrases, forbidden-string matches, and errors; it does not persist raw model
+reports. Results are saved locally under `artifacts/agent-evaluations/`.
+Use `--no-save` to avoid writing a result file.
+
+**Scoring is deliberately modest:** these are five heuristic golden tasks,
+not a validated intelligence benchmark. Phrase-sensitive checks can reject a
+correct answer worded differently, and a passing score does not prove broad
+reasoning ability, semantic correctness, or trading profitability. Review
+the individual scenario outcomes and improve the test set before using scores
+to compare model versions. The evaluator contacts only the configured model
+endpoint; it adds no exchange, trading, or GitHub-write capability.

@@ -37,7 +37,7 @@ def _rows(probability):
 
 def test_models_receive_separate_equal_paper_accounts():
     report = run_btc_trading_arena(
-        {"aggressive": _rows(0.80), "conservative": _rows(0.52)},
+        {"aggressive": _rows(0.80), "conservative": _rows(0.22)},
         starting_bankroll=50,
         category_report=_category_report(),
         execution_config=PaperExecutionConfig(

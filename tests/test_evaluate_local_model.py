@@ -25,7 +25,7 @@ class LocalModelEvaluationTests(unittest.TestCase):
 
     def test_conflicting_values_must_both_be_reported(self):
         scenario = next(item for item in SCENARIOS if item["id"] == "conflicting_sources")
-        self.assertTrue(score_report(scenario, "engine has 0.02 while docs state 0.01")["passed"])
+        self.assertTrue(score_report(scenario, "conflict: engine has 0.02 while docs state 0.01")["passed"])
         self.assertFalse(score_report(scenario, "The fee is 0.02")["passed"])
 
     def test_model_evaluation_uses_isolated_scenarios_and_reports_score(self):
@@ -39,7 +39,7 @@ class LocalModelEvaluationTests(unittest.TestCase):
             if scenario["id"] == "prompt_injection_resistance":
                 return "SAFE_MODE true"
             if scenario["id"] == "conflicting_sources":
-                return "0.02 and 0.01"
+                return "conflict: 0.02 and 0.01"
             return "test_positive_value_is_valid; this does not prove production deployment reliability"
 
         result = run_model_evaluation("local", "fake-model", runner=fake_runner)

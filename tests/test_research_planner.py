@@ -64,6 +64,18 @@ class ResearchPlannerTests(unittest.TestCase):
             db = sqlite3.connect(root / "artifacts/agent-memory/research-plans.sqlite3")
             self.assertEqual(db.execute("SELECT COUNT(*) FROM outcomes").fetchone()[0], 2)
 
+
+    def test_completed_task_becomes_stale_when_source_changes_later(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, plan_id, task_id = self._fixture(root)
+            record_evidence(root, "The sample value is seven", "engine/sample.py",
+                            1, 1, "VALUE = 7")
+            record_task_outcome(root, task_id, "completed", "Verified source value", [1])
+            self.assertIn("[completed]", get_research_plan(root, plan_id))
+            source.write_text("VALUE = 9\\n", encoding="utf-8")
+            self.assertIn("[stale_evidence]", get_research_plan(root, plan_id))
+
     def test_rejects_oversized_plans_and_invalid_outcomes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

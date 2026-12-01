@@ -235,7 +235,7 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             "save_research_note(note), record_evidence(claim, source_path, "
             "line_start, line_end, excerpt), search_evidence(query), "
             "create_research_plan(goal, tasks), get_research_plan(plan_id), "
-            "record_task_outcome(task_id, outcome, summary, evidence_ids). "
+            "record_task_outcome(task_id, outcome, summary, evidence_ids), " \n            "audit_claims(claims). The independent critic checks cited evidence IDs " \n            "against exact source lines and source hashes; it audits provenance and " \n            "freshness, not semantic entailment. Treat EVIDENCE_CURRENT as a " \n            "citation-integrity result, never proof that an interpretation is true. "
             "Plans contain 1–12 tasks. A completed task must cite current "
             "evidence IDs. Plans are proposals, not authorization to act. "
             "Task outcomes are append-only. Evidence memory is append-only and accepts only excerpts verified "

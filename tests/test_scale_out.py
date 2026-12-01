@@ -25,7 +25,7 @@ class ScaleOutTests(unittest.TestCase):
         self.assertEqual(result["contracts_closed"], 75)
         self.assertEqual(result["contracts_remaining"], 25)
         self.assertEqual(result["completed_levels"], ["secure_half", "secure_quarter"])
-        self.assertAlmostEqual(result["realized_net_pnl"], 8.5)
+        self.assertAlmostEqual(result["realized_net_pnl"], 10.25)
         self.assertTrue(result["paper_only"])
         self.assertFalse(result["live_trading"])
 

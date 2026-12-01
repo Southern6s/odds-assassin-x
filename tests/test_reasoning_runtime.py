@@ -147,6 +147,26 @@ class ReasoningRuntimeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_project_file(root, "engine/linked.py")
 
+    def test_system_prompt_reserves_final_turn_and_discourages_repeated_tools(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            calls = 0
+
+            def ask(history):
+                nonlocal calls
+                calls += 1
+                system = history[0]["content"]
+                self.assertIn("eighth model turn is reserved", system)
+                self.assertIn("Do not repeat the inventory", system)
+                self.assertIn("Never invent tool names", system)
+                if calls == 1:
+                    return json.dumps({"tool": "list_project_files", "arguments": {}})
+                return json.dumps({"final": "No relevant source files were present."})
+
+            report = run_agent(root, endpoint="unused", model="test", ask_model=ask)
+            self.assertIn("No relevant source files", report)
+            self.assertEqual(calls, 2)
+
     def test_tool_turn_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

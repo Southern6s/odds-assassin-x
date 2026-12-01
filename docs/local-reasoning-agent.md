@@ -8,7 +8,10 @@ no OpenAI API key or API credit. It can inventory and read real repository
 source, documentation, tests, and GitHub Actions workflow files (including bounded batches of up to five files); run the fixed
 Python unittest suite; and append a research note.
 
-The agent must inventory the repository before making implementation claims.
+The runtime enforces repository inventory as the first tool call (not merely a
+prompt instruction) and requests JSON-object responses from Ollama to reduce
+malformed tool calls. Symlinked source paths are rejected before reading. The
+agent must inventory the repository before making implementation claims.
 It may cite only paths returned by that inventory and must read files before
 describing their behavior. It is instructed to distinguish source code,
 assertions made by tests, workflow configuration, successful workflow runs,

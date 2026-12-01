@@ -68,7 +68,7 @@ class BTC15mDirectionDatasetTests(unittest.TestCase):
 
     def test_conflicting_duplicate_candles_are_rejected(self):
         data = records(count=40)
-        data.append(dict(data[0], close=data[0]["close"] + 1))
+        data.append(dict(data[0], close=data[0]["close"] + 1, high=data[0]["high"] + 1))
         with self.assertRaisesRegex(ValueError, "conflicting BTC candles"):
             load_btc_1m_candles(data)
 

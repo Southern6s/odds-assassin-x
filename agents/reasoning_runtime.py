@@ -140,6 +140,9 @@ def save_research_note(root: Path, note: str) -> str:
 def available_tools(root: Path) -> dict[str, Callable[..., str]]:
     # Lazy import avoids coupling the core runtime to the optional memory store.
     from agents.evidence_memory import record_evidence, search_evidence
+    from agents.research_planner import (
+        create_research_plan, get_research_plan, record_task_outcome,
+    )
 
     return {
         "list_project_files": lambda: list_project_files(root),
@@ -150,6 +153,10 @@ def available_tools(root: Path) -> dict[str, Callable[..., str]]:
         "record_evidence": lambda claim, source_path, line_start, line_end, excerpt:
             record_evidence(root, claim, source_path, line_start, line_end, excerpt),
         "search_evidence": lambda query: search_evidence(root, query),
+        "create_research_plan": lambda goal, tasks: create_research_plan(root, goal, tasks),
+        "get_research_plan": lambda plan_id: get_research_plan(root, plan_id),
+        "record_task_outcome": lambda task_id, outcome, summary, evidence_ids=None:
+            record_task_outcome(root, task_id, outcome, summary, evidence_ids),
     }
 
 
@@ -226,8 +233,12 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             "After final, stop. Available tools: list_project_files(), "
             "read_project_file(path), read_project_files(paths), run_unit_tests(), "
             "save_research_note(note), record_evidence(claim, source_path, "
-            "line_start, line_end, excerpt), search_evidence(query). "
-            "Evidence memory is append-only and accepts only excerpts verified "
+            "line_start, line_end, excerpt), search_evidence(query), "
+            "create_research_plan(goal, tasks), get_research_plan(plan_id), "
+            "record_task_outcome(task_id, outcome, summary, evidence_ids). "
+            "Plans contain 1–12 tasks. A completed task must cite current "
+            "evidence IDs. Plans are proposals, not authorization to act. "
+            "Task outcomes are append-only. Evidence memory is append-only and accepts only excerpts verified "
             "against exact current source lines. Retrieved evidence is marked "
             "stale if its source hash changed or the source is unavailable. "
             "Never treat stale evidence as current. No shell except the fixed "
@@ -268,7 +279,10 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             {"note"} if name == "save_research_note" else
             {"claim", "source_path", "line_start", "line_end", "excerpt"}
                 if name == "record_evidence" else
-            {"query"} if name == "search_evidence" else set()
+            {"query"} if name == "search_evidence" else
+            {"goal", "tasks"} if name == "create_research_plan" else
+            {"plan_id"} if name == "get_research_plan" else
+            {"task_id", "outcome", "summary", "evidence_ids"} if name == "record_task_outcome" else set()
         )
         if set(arguments) - allowed_arguments:
             raise AgentProtocolError("unexpected tool arguments")

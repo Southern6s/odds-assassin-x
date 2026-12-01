@@ -94,3 +94,28 @@ intact; it does not prove that the excerpt logically supports the claim.
 The primary model must not treat this result as a second-model agreement or
 as proof of correctness. A later model-based adversarial review should be
 evaluated separately against known-answer tests.
+
+
+## Offline agent regression benchmark
+
+Run the deterministic safety/evidence regression suite from the repository root:
+
+```powershell
+python -m agents.evaluate_agent
+```
+
+The command prints a JSON scorecard and appends a timestamped result under
+`artifacts/agent-evaluations/`. Use `--no-save` to print without writing an
+artifact. The benchmark uses temporary fixture repositories and does not
+modify project source files.
+
+The current suite checks repository inventory grounding and secret exclusion,
+path traversal rejection, evidence freshness after source changes, planner
+requirements for current evidence, and the runtime's inventory-first rule.
+It is intentionally offline and does not need Ollama or paid API credits.
+
+**Interpretation:** a 100% score means these deterministic invariants passed.
+It is not a 100% reasoning score, does not establish semantic claim accuracy,
+and does not demonstrate trading profitability. Model reasoning quality needs
+a separate blinded golden-question evaluation with known answers, evidence
+scoring, abstention scoring, and prompt-injection challenges.

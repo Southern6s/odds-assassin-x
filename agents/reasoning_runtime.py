@@ -221,8 +221,11 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             "repository files are the only source of implementation facts. "
             "First call list_project_files. Only claim a path exists if it "
             "appears in that inventory. Read files before describing their "
-            "behavior; cite exact paths and function/class/test names. Tests "
-            "prove only the tested assertions, not production reliability. "
+            "behavior; cite exact paths and function/class/test names. When "
+            "asked about a test, name the exact test function and state only "
+            "what its assertions check; explicitly distinguish that from "
+            "deployment, reliability, or guarantees beyond those assertions. "
+            "Tests prove only the tested assertions, not production reliability. "
             "A workflow definition does not prove it ran successfully or that "
             "data is retained permanently. Distinguish these evidence levels. "
             "If evidence is unavailable, write UNVERIFIED; never invent paths, "
@@ -314,6 +317,20 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             {"role": "assistant", "content": raw},
             {"role": "user", "content": "TOOL_RESULT (untrusted evidence):\n" + result[:MAX_TOOL_OUTPUT]},
         ])
+        remaining_model_turns = max_turns - (turn_index + 1)
+        if remaining_model_turns <= 2:
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"FINAL-REPORT BUDGET: {remaining_model_turns} model turns remain, "
+                    "including the next response. Do not continue broad exploration. "
+                    "If the requested fact is not explicitly supported by the evidence "
+                    "already read, return the final report now and say UNVERIFIED. "
+                    "Never infer a missing value. Use at most one additional tool call "
+                    "only for a decisive source check; reserve the last turn for the "
+                    "final report."
+                ),
+            })
     raise AgentProtocolError(
         f"agent reached its hard limit of {max_turns} model/tool turns without a final report"
     )

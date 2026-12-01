@@ -159,6 +159,7 @@ class ReasoningRuntimeTests(unittest.TestCase):
                 self.assertIn("eighth model turn is reserved", system)
                 self.assertIn("Do not repeat the inventory", system)
                 self.assertIn("Never invent tool names", system)
+                self.assertIn("name the exact test function", system)
                 if calls == 1:
                     return json.dumps({"tool": "list_project_files", "arguments": {}})
                 return json.dumps({"final": "No relevant source files were present."})
@@ -166,6 +167,28 @@ class ReasoningRuntimeTests(unittest.TestCase):
             report = run_agent(root, endpoint="unused", model="test", ask_model=ask)
             self.assertIn("No relevant source files", report)
             self.assertEqual(calls, 2)
+
+    def test_final_report_budget_reminder_is_added_with_two_turns_left(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("No retention duration is documented.")
+            calls = 0
+
+            def ask(history):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    return json.dumps({"tool": "list_project_files", "arguments": {}})
+                if calls == 2:
+                    return json.dumps({"tool": "read_project_file", "arguments": {"path": "README.md"}})
+                self.assertIn("FINAL-REPORT BUDGET", history[-1]["content"])
+                self.assertIn("say UNVERIFIED", history[-1]["content"])
+                return json.dumps({"final": "Retention duration is UNVERIFIED."})
+
+            report = run_agent(root, endpoint="unused", model="test",
+                               ask_model=ask, max_turns=3)
+            self.assertIn("UNVERIFIED", report)
+            self.assertEqual(calls, 3)
 
     def test_tool_turn_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as tmp:

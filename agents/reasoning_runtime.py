@@ -143,6 +143,7 @@ def available_tools(root: Path) -> dict[str, Callable[..., str]]:
     from agents.research_planner import (
         create_research_plan, get_research_plan, record_task_outcome,
     )
+    from agents.independent_critic import audit_claims
 
     return {
         "list_project_files": lambda: list_project_files(root),
@@ -157,6 +158,7 @@ def available_tools(root: Path) -> dict[str, Callable[..., str]]:
         "get_research_plan": lambda plan_id: get_research_plan(root, plan_id),
         "record_task_outcome": lambda task_id, outcome, summary, evidence_ids=None:
             record_task_outcome(root, task_id, outcome, summary, evidence_ids),
+        "audit_claims": lambda claims: audit_claims(root, claims),
     }
 
 
@@ -235,7 +237,11 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             "save_research_note(note), record_evidence(claim, source_path, "
             "line_start, line_end, excerpt), search_evidence(query), "
             "create_research_plan(goal, tasks), get_research_plan(plan_id), "
-            "record_task_outcome(task_id, outcome, summary, evidence_ids). "
+            "record_task_outcome(task_id, outcome, summary, evidence_ids), "
+            "audit_claims(claims). The independent critic checks cited evidence IDs "
+            "against exact source lines and source hashes; it audits provenance and "
+            "freshness, not semantic entailment. Treat EVIDENCE_CURRENT as a "
+            "citation-integrity result, never proof that an interpretation is true. "
             "Plans contain 1–12 tasks. A completed task must cite current "
             "evidence IDs. Plans are proposals, not authorization to act. "
             "Task outcomes are append-only. Evidence memory is append-only and accepts only excerpts verified "
@@ -282,7 +288,8 @@ def run_agent(root: Path, *, endpoint: str, model: str,
             {"query"} if name == "search_evidence" else
             {"goal", "tasks"} if name == "create_research_plan" else
             {"plan_id"} if name == "get_research_plan" else
-            {"task_id", "outcome", "summary", "evidence_ids"} if name == "record_task_outcome" else set()
+            {"task_id", "outcome", "summary", "evidence_ids"} if name == "record_task_outcome" else
+            {"claims"} if name == "audit_claims" else set()
         )
         if set(arguments) - allowed_arguments:
             raise AgentProtocolError("unexpected tool arguments")
